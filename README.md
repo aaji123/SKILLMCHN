@@ -3,11 +3,11 @@
 > **Pronounced:** *"skill machine"* — **Let agents reason. Let the runtime execute. Verify what happened.**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#license)
-[![Stage](https://img.shields.io/badge/stage-Milestone%202%20Implemented-green.svg)](./ROADMAP.md)
+[![Stage](https://img.shields.io/badge/stage-Milestone%203%20Implemented-green.svg)](./ROADMAP.md)
 
-**SKILLMCHN** is a local-first, zero-daemon Rust runtime for [Agent Skills (`agentskills.io`)](https://agentskills.io), turning typed structured workflows into capability-confined, contract-checked, observable executions.
+**SKILLMCHN** is a local-first, zero-daemon Rust runtime for [Agent Skills (`agentskills.io`)](https://agentskills.io) (Direction A: Structured Skill Execution Runtime), turning typed structured workflows into capability-confined, contract-checked, observable executions.
 
-> **Current Status:** **Milestones 1 & 2 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`, bounded `for_each`, `when`/`step_ran`, and GitHub synchronization). Staged writes/rollback (`M3`), resumable `agent`/`approval` handoffs (`M4`), and feature-gated `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
+> **Current Status:** **Milestones 1–3 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`/`write_text`, same-volume `.skillmchn-stage/<run_id>/` create-only staging, WAL-before-move `create_new(true)` commits, rollback/recovery, `skillmchn/receipt/v1` three-tier receipts, and GitHub synchronization). Resumable `agent`/`approval` handoffs (`M4`) and feature-gated `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
 >
 > **Project Rename Note:** Previously named **SKILLVM**; renamed pre-1.0 to **SKILLMCHN** on `2026-12-02` to clarify its role as an execution machine for structured skills and avoid naming collision with SJTU-IPADS's academic *SkVM* paper. The local workspace folder (`D:\Ohjelmointi\SKILLVM`) and Obsidian vault folder (`SKILLVM VAULT`) retain their physical directory names for environment stability; the GitHub repository is hosted at `https://github.com/aaji123/SKILLMCHN.git`.
 
@@ -77,13 +77,14 @@ workflow:
 ### CLI Workflow
 
 ```powershell
-# Implemented in Milestones 1–2:
+# Implemented in Milestones 1–3:
 skillmchn --version
 skillmchn validate ./examples/image-optimizer --json
 skillmchn inspect  ./examples/image-optimizer --json
 skillmchn run      ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json
+skillmchn run      ./examples/hello-checksum --input file=./my_docs/a.txt --input out_file=./out/checksum.txt --allow-read ./my_docs --allow-write ./out --json
 
-# Planned for Milestones 3–4 (staging/writes & agent handoffs):
+# Planned for Milestones 4–5 (resumable agent handoffs & ops-image):
 skillmchn run ./examples/image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets
 skillmchn resume run_01J... --response ./handoff-response.json
 ```

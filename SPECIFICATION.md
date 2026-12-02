@@ -283,7 +283,7 @@ skillmchn cancel   <run_id> [--state-dir dir] [--json]
 
 ## 6. Execution Receipt Schema (`skillmchn/receipt/v1`)
 
-Receipts strictly separate **`runtime_observed`** facts from **`agent_claimed`** payloads, and use **`validated`** / **`enforced`** (never `proven`).
+Receipts strictly separate **`runtime_observed`** facts, **`operation_reported`** workflow outputs, and **`agent_claimed`** payloads, and use **`validated`** / **`enforced`** / **`failed`** / **`not_run`** (never `proven`).
 
 ```json
 {
@@ -308,7 +308,7 @@ Receipts strictly separate **`runtime_observed`** facts from **`agent_claimed`**
     },
     "policy_enforcement": {
       "capability_sandbox": "enforced",
-      "response_schema_validation": "validated",
+      "create_only_writes": "enforced",
       "preconditions": "validated",
       "postconditions": "validated"
     },
@@ -321,16 +321,22 @@ Receipts strictly separate **`runtime_observed`** facts from **`agent_claimed`**
       { "id": "assess_quality", "kind": "agent", "status": "success", "duration_ms": 2 },
       { "id": "require_quality", "kind": "assert", "status": "success", "duration_ms": 1 }
     ],
-    "outputs": {
-      "optimized_images": ["..."],
-      "output_digests": [{ "path": "./assets/optimized/hero.png", "sha256": "sha256:..." }]
-    },
+    "files_written": [
+      { "path": "./assets/optimized/hero.png", "bytes": 48210, "sha256": "sha256:..." }
+    ],
     "staging": {
       "staged_files": 2,
       "committed": true,
-      "rolled_back": false
+      "rolled_back": false,
+      "wal_retained": false
     },
     "duration_ms": 179
+  },
+  "operation_reported": {
+    "outputs": {
+      "optimized_images": ["..."],
+      "output_digests": [{ "path": "./assets/optimized/hero.png", "sha256": "sha256:..." }]
+    }
   },
   "agent_claimed": {
     "handoffs": [
@@ -346,6 +352,8 @@ Receipts strictly separate **`runtime_observed`** facts from **`agent_claimed`**
   }
 }
 ```
+
+When a postcondition, limit, operation, or commit fails (`exit 1`), `status` is `"failed"`, `"rolled_back"`, or `"commit_failed"`, `runtime_observed.error` records `{ kind, exit_code, message }`, and `runtime_observed.staging.wal_retained` indicates whether `commit_wal.json` was preserved on disk for recovery.
 
 ---
 

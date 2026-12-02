@@ -345,14 +345,14 @@ COMPLETED
 
 SKILLMCHN 0.1.0 implements **Same-Volume Staged Writes with Create-Only Commit & Clean Pre-Commit Rollback** (`overwrite: false` enforced in 0.1.0; `overwrite: true` with backup-restore is deferred to `0.2.0` due to Windows external-handle locking realities).
 
-1. **Same-Volume Staging Root:** When write capabilities are granted to existing host directory `W`, `StagingManager` creates a run-scoped staging directory `.skillmchn-stage/<run_id>/` directly inside `W` using `cap-tempfile` anchored to `W`'s `cap_std::fs::Dir` handle. `fs.glob` and normal read ops unconditionally exclude `.skillmchn-stage` and `.skillmchn` so staged artifacts never pollute discovery.
-2. **Execution Phase (Zero Target Mutation):** Every write op (`fs.write_text`, `image.optimize`) writes exclusively into `.skillmchn-stage/<run_id>/<relative_dest>` and records an entry + SHA-256 digest in `staged_files`. Read operations on paths that have already been staged read from the staged copy first (read-your-own-writes).
-3. **Pre-Commit Verification:** `postconditions` run against the staged workspace before a single target file is altered. If any op, `assert`, `agent` rejection, or `postcondition` fails, `StagingManager` deletes `.skillmchn-stage/<run_id>/` and transitions to `ROLLED_BACK`. Target files remain 100% untouched.
-4. **WAL-First Create-Only Commit:**
-   - First verify target non-existence: if any staged destination already exists in `W`, fail **before** moving any files (`ROLLED_BACK`).
-   - Persist `commit_wal.json` + `sync_all()` *before* moving any staged files, then create missing destination subdirectories and move staged files into `W` via `cap-std` rename (wrapped on Windows in a bounded retry/backoff loop for transient `ERROR_SHARING_VIOLATION` / `AccessDenied` locks).
-   - If any move fails mid-commit, replay `commit_wal.json` in reverse to remove newly created targets cleanly.
-5. **Documented Limitation:** Standard desktop filesystems do not provide multi-file atomic transactions across power loss. If power fails mid-commit, `commit_wal.json` remains on disk so recovery can inspect or clean up partial targets.
+1. **Same-Volume Staging Root:** When write capabilities are granted to existing host directory `W`, `StagingManager` lazily creates a run-scoped staging directory `.skillmchn-stage/<run_id>/` directly inside `W` using `cap_std::fs::Dir` anchored to `W`'s capability handle (verified non-symlink, safe under concurrent directory creation). `fs.glob` and normal read ops unconditionally exclude `.skillmchn-stage` and `.skillmchn` so staged artifacts never pollute discovery.
+2. **Execution Phase (Zero Target Mutation):** Every write op (`fs.write_text`, and in M5 `image.optimize`) verifies `overwrite: false` pre-checks against existing live targets and already-staged entries, then writes exclusively into `.skillmchn-stage/<run_id>/` (`sync_all()`, SHA-256 recorded in `files_written`). Read ops (`fs.stat`, `fs.read_text`, `fs.sha256`) and `exists(...)` predicates inspect staged outputs first (read-your-own-writes).
+3. **Pre-Commit Verification:** `postconditions` run against the staged workspace before a single target file is altered. If any op, `assert`, contract, or limit fails, `StagingManager::rollback_pre_commit` removes `.skillmchn-stage/<run_id>/` cleanly and returns `exit 1` (`rolled_back`). Target files remain 100% untouched.
+4. **WAL-First Create-Only Commit & Explicit Recovery:**
+   - Persist `commit_wal.json` (`skillmchn/wal/v1`) via temp-file + `sync_all()` + rename *before* placing any destination file, recording entry state transitions (`pending` -> `placed` -> `removed`).
+   - Place each staged file using `OpenOptions::create_new(true)` (closing TOCTOU destination races atomically across POSIX `O_CREAT | O_EXCL` and Windows `CREATE_NEW`) and `sync_all()`, creating missing destination subdirectories cleanly inside `W`.
+   - If any placement fails, roll back newly `placed` entries in reverse order (with bounded Windows retry/backoff for transient sharing locks). If rollback fails (e.g., an external Windows `share_mode(1)` lock), preserve `commit_wal.json` (`rollback_failed`) and staged files and return `CommitFailed` (`exit 1`); `recover_incomplete_transactions` cleans up idempotently once unlocked while ignoring/preserving malformed or unsafe WAL evidence safely.
+5. **Documented Limitation & Concurrency Rationale:** Create-only commits guarantee two concurrent runs racing the same destination resolve safely (one succeeds, one hits `AlreadyExists` and rolls back its own partial outputs) without adding global directory locks in `0.1.0`. Standard desktop filesystems still cannot make multi-file commits atomic across power loss; `commit_wal.json` enables explicit recovery (`recover_incomplete_transactions`).
 
 ---
 
@@ -392,7 +392,7 @@ All runtime errors use a structured `thiserror` enum (`SkillError`) mapped deter
 | `SkillError` Variant | Description | Exit Code |
 |---|---|---|
 | *(None — Completed)* | Workflow & postconditions succeeded, commit succeeded | `0` |
-| `Execution`, `ContractFailed`, `LimitExceeded`, `CommitRolledBack`, `ApprovalRejected` | Runtime op failure, assertion/contract failure, timeout/limit, or rolled-back commit | `1` |
+| `Execution`, `ContractFailed`, `LimitExceeded`, `CommitRolledBack`, `CommitFailed`, `ApprovalRejected` | Runtime op failure, assertion/contract failure, timeout/limit, or commit rollback / failure | `1` |
 | `PausedForAgent` | Workflow paused at `agent` step; `HandoffRequest` written to stdout | `2` |
 | `PausedForApproval` | Workflow paused at `approval` step; `ApprovalRequest` written to stdout | `3` |
 | `PackageLoad`, `ManifestParse`, `TypeCheck`, `Validation`, `Usage`, `FingerprintMismatch` | Invalid `SKILL.md` / `skillmchn.yaml`, bad inputs/response schema, CLI usage, or modified skill on resume | `4` |

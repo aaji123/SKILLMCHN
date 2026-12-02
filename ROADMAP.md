@@ -55,17 +55,17 @@
 
 **Required Tests:** `tests/m2_engine_and_caps.rs`, `tests/windows_junction_probe.rs` (verified on native Windows 11 outside sandbox).
 
-### Milestone 3 — Contracts, Same-Volume Staging, Rollback & Receipts
-**Deliverables:** `staging.rs`, `fs.write_text`, `receipt.rs`, `preconditions`/`postconditions`.
+### Milestone 3 — Contracts, Same-Volume Staging, Rollback & Receipts *(Completed & Verified)*
+**Deliverables:** `src/staging.rs`, `fs.write_text`, `src/receipt.rs`, `preconditions`/`postconditions`, `tests/m3_staging_wal_receipts.rs`.
 
 **Acceptance Criteria:**
-- Embed `cap-tempfile` in `staging.rs`; all writes go exclusively to same-volume `.skillmchn-stage/<run_id>/`.
-- `fs.stat` / `fs.read_text` / `exists` observe staged writes within the same run; `fs.glob` unconditionally skips `.skillmchn-stage` and `.skillmchn`.
-- Any `assert`, `precondition`, `postcondition`, or op error triggers clean rollback (`ROLLED_BACK`, exit `1`) leaving target directory untouched.
-- Commit verifies `overwrite: false` (no pre-existing targets), writes `commit_wal.json` + `sync_all()` before moving, creates missing subdirs, and retries Windows transient sharing locks cleanly.
-- Emits `skillmchn/receipt/v1` JSON with `validated`/`enforced` statuses.
+- Lazily create same-volume `.skillmchn-stage/<run_id>/` via `cap_std::fs::Dir` anchored to each `WriteGrant.dir` (no extra crate needed; concurrent stage-root creation safe).
+- `fs.stat` / `fs.read_text` / `fs.sha256` / `exists` observe staged writes within the same run (read-your-own-writes); `fs.glob` unconditionally skips `.skillmchn-stage` and `.skillmchn`.
+- Any `assert`, `precondition`, `postcondition`, limit, or op error triggers clean pre-commit rollback (`rolled_back`, exit `1`) leaving target directories untouched.
+- Commit verifies `overwrite: false` pre-checks, writes `commit_wal.json` (`skillmchn/wal/v1`) + `sync_all()` before placing files via race-safe `OpenOptions::create_new(true)`, creates missing subdirs, retries Windows transient sharing locks cleanly, preserves WAL + stage on rollback failure (`CommitFailed`, exit `1`), and supports idempotent `recover_incomplete_transactions`.
+- Emits three-tier `skillmchn/receipt/v1` JSON (`runtime_observed`, `operation_reported`, `agent_claimed`) with `enforced`/`validated`/`failed`/`not_run` statuses (never `proven`).
 
-**Required Tests:** Rollback on postcondition failure, overwrite denial test, simulated mid-commit failure restoring `.backup/`, and receipt schema test.
+**Verified Tests (`tests/m3_staging_wal_receipts.rs`):** End-to-end `hello-checksum` + CLI `--json` receipt, read-your-own-writes + `.skillmchn*` glob exclusion, create-only collision & duplicate write rollback, write capability/path attacks & `max_output_bytes`, postcondition rollback, `Barrier` concurrent destination race, and `CommitHooks` fault injection + Windows `share_mode(1)` lock recovery + malformed WAL safety.
 
 ### Milestone 4 — Resumable Hybrid Handoffs (`agent` & `approval`)
 **Deliverables:** `state.rs`, `agent` & `approval` step execution, `resume`, `status`, `cancel` CLI commands.

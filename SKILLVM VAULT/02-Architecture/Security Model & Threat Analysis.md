@@ -1,12 +1,12 @@
 ---
 title: Security Model & Threat Analysis
 tags: [security, cap-std, windows]
-status: partial-m1
+status: active-m3
 ---
 
 # Security Model & Threat Analysis
 
-> **Implementation Status:** `path_norm.rs`, `package.rs`, `manifest.rs` YAML DoS budgets, static capability/policy validation (M1), **and** runtime `CapabilityManager` intersection grants, `fs.glob` `.skillmchn-stage`/`.skillmchn` exclusion, and native Windows NTFS junction blocking (`cap-std v3.4.6`) (M2) are **implemented and tested**. Staging writes (`M3`) and `resume.lock` handoffs (`M4`) remain scheduled next.
+> **Implementation Status:** `path_norm.rs`, `package.rs`, `manifest.rs` YAML DoS budgets (M1), runtime `CapabilityManager` read/write intersection grants and native Windows NTFS junction blocking (M2), **and** create-only staged writes (`fs.write_text`), `OpenOptions::create_new(true)` race safety, reserved-dir write blocking, and WAL recovery hardening (M3) are **implemented and tested**. Durable `resume.lock` handoffs (`M4`) remain scheduled next.
 
 ## Three-Layer Enforcement
 1. **Manifest (`skillmchn.yaml`):** Declares `filesystem.read` and `filesystem.write` paths/subpaths (referencing only literals, `path_join`, and `input.<name>`). `overwrite`, `network`, and `shell` must be `false` in `0.1.0`.

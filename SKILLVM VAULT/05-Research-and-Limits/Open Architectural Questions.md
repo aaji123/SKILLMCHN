@@ -4,21 +4,21 @@ tags: [research, architecture, questions, pending]
 status: pending-decisions
 ---
 
-# Open Architectural Questions (Post-M2 / Pre-M3)
+# Open Architectural Questions (Post-M3 / Pre-M4)
 
-> **Distinction:** Questions 1–4 are **decided/active** in `0.1.0`; Questions 5–8 reflect **research-informed options pending user approval** before Milestones 3–5 and `0.2+`.
+> **Distinction:** Questions 1–4 and 8 are **decided/active** ([[ADR-006 Direction A & Create-Only WAL Commits]]); Question 6 is approved conceptually and **deferred to Milestone 4**; Questions 5 and 7 remain open for `0.2+`.
 
 ## Decided in `0.1.0` (Keep Stable)
-1. **Workflow representation:** Strict YAML (`skillmchn.yaml`) lowered to typed IR (`serde-saphyr` + `{ ref }` / `{ path_join }` / `{ literal }`)—no custom DSL.
+1. **Workflow representation:** Strict YAML (`skillmchn.yaml`) lowered to typed IR (`serde-saphyr` + `{ ref }` / `{ path_join }` / `{ literal }`)—no custom DSL; conditional references retain `{ step_ran: "<id>" }`.
 2. **Determinism split:** Deterministic ops/contracts in runtime; subjective reasoning/approvals in `agent`/`approval` handoffs.
-3. **Core FS security:** Existing-parent `cap_std::fs::Dir` grants + intersection narrowing + `path_norm.rs` + create-only `0.1.0` commits ([[ADR-003 Defer overwrite-true to 0.2]]).
-4. **Receipts:** Strict separation of `runtime_observed` facts vs `agent_claimed` responses; never claim `proven`.
+3. **Core FS security:** Existing-parent `cap_std::fs::Dir` grants + intersection narrowing + `path_norm.rs` + create-only `OpenOptions::create_new(true)` WAL commits (`0.1.0`; [[ADR-003 Defer overwrite-true to 0.2]]).
+4. **Receipts:** Three-tier separation of `runtime_observed`, `operation_reported`, and `agent_claimed`; use `enforced`/`validated`/`failed`/`not_run`, never `proven`.
+5. **Product direction commitment:** Committed to **Direction A** (*Structured Skill Execution Runtime*) per [[ADR-006 Direction A & Create-Only WAL Commits]].
 
-## Open Questions & Pending Decisions
-5. **External scripts & custom ops (`0.3.0+`):** Should third-party extensibility prioritize WASI 0.2/0.3 WIT components exclusively (`skillmchn-wasm`), or also offer an explicitly non-confined external host-command/container adapter?
-6. **Temporal-style memoization in M3–M4:** Confirm persisting completed deterministic step outputs in `state.json` so `resume` never re-runs already-completed side effects.
-7. **Primary distribution surface after CLI (`0.2.0`):** Prioritize `skillmchn-mcp` (MCP Tasks + Sampling + Form Elicitation) next, or an HTTP/JSON-RPC local service API?
-8. **Product direction commitment:** Confirm **Direction A** (*structured skill execution runtime*) over Direction B (general distributed infra) and Direction C (NL-to-workflow compiler). See [[Agent Execution Niche & Market Analysis]].
+## Open Questions & Deferred Items
+6. **External scripts & custom ops (`0.3.0+`):** Should third-party extensibility prioritize WASI 0.2/0.3 WIT components exclusively (`skillmchn-wasm`), or also offer an explicitly non-confined external host-command/container adapter?
+7. **Temporal-style memoization (deferred to M4):** Persist completed deterministic step outputs in `state.json` so `resume` replays without re-running completed side effects.
+8. **Primary distribution surface after CLI (`0.2.0`):** Prioritize `skillmchn-mcp` (MCP Tasks + Sampling + Form Elicitation) next, or an HTTP/JSON-RPC local service API?
 
 ## Related
 - [[Agent Execution Niche & Market Analysis]]

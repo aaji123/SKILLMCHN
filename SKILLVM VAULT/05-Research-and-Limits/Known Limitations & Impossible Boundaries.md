@@ -16,7 +16,7 @@ Full 8-part technical records live in `../IMPOSSIBLE.md`. Summary by category:
 5. **Preventing external mutations during multi-minute pauses** (cannot hold exclusive directory-tree locks across exited CLI runs; mitigated by detecting tampering via staged SHA-256 digests).
 
 ## Verified & Unverified Environment Boundaries
-- **Verified on native Windows 11 (`NT 10.0.26200.0`):** `tests/windows_junction_probe.rs` executed outside the sandbox confirmed `cap-std v3.4.6` blocks unprivileged NTFS directory junctions (`mklink /J`) pointing outside the granted directory (`"a path led outside of the filesystem"`, exit `5`). Inside the restricted Antigravity sandbox, `mklink /J` itself is denied by sandbox ACLs.
+- **Verified on native Windows 11 (`NT 10.0.26200.0`):** `tests/windows_junction_probe.rs` executed outside the sandbox confirmed `cap-std v3.4.6` blocks unprivileged NTFS directory junctions (`mklink /J`) pointing outside the granted directory (`"a path led outside of the filesystem"`, exit `5`). `tests/m3_staging_wal_receipts.rs` verified `OpenOptions::create_new(true)` race safety and real Windows `share_mode(1)` rollback lock retention + post-unlock WAL recovery. Inside the restricted Antigravity sandbox, `mklink /J` itself is denied by sandbox ACLs.
 - **Unverified / Environment-Dependent:** Windows Developer-Mode `symlink_file` (`os error 1314` without Developer Mode) and Linux (`openat2`) / macOS CI targets.
 
 ## Related
