@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
 
-const RESERVED_WALK_SKIP: &[&str] = &[".skillvm-stage", ".skillvm"];
+const RESERVED_WALK_SKIP: &[&str] = &[".skillmchn-stage", ".skillmchn"];
 
 fn get_path_input<'a>(
     inputs: &'a BTreeMap<String, Value>,

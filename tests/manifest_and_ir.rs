@@ -1,8 +1,8 @@
 use clap::Parser;
-use skillvm::cli::{run_cli, Cli};
-use skillvm::ir::lower_and_validate;
-use skillvm::manifest::parse_workflow_manifest;
-use skillvm::{load_skill_package, SkillError, SkillKind};
+use skillmchn::cli::{run_cli, Cli};
+use skillmchn::ir::lower_and_validate;
+use skillmchn::manifest::parse_workflow_manifest;
+use skillmchn::{load_skill_package, SkillError, SkillKind};
 use std::path::PathBuf;
 
 fn repo_example(name: &str) -> PathBuf {
@@ -29,24 +29,24 @@ fn cli_validate_and_inspect_return_zero_on_examples() {
     let img = repo_example("image-optimizer");
 
     for dir in [hello, img] {
-        let cli_v =
-            Cli::try_parse_from(["skillvm", "validate", dir.to_str().unwrap(), "--json"]).unwrap();
+        let cli_v = Cli::try_parse_from(["skillmchn", "validate", dir.to_str().unwrap(), "--json"])
+            .unwrap();
         assert_eq!(run_cli(cli_v), 0);
 
         let cli_i =
-            Cli::try_parse_from(["skillvm", "inspect", dir.to_str().unwrap(), "--json"]).unwrap();
+            Cli::try_parse_from(["skillmchn", "inspect", dir.to_str().unwrap(), "--json"]).unwrap();
         assert_eq!(run_cli(cli_i), 0);
     }
 
     let missing_cli =
-        Cli::try_parse_from(["skillvm", "validate", "./does-not-exist-xyz", "--json"]).unwrap();
+        Cli::try_parse_from(["skillmchn", "validate", "./does-not-exist-xyz", "--json"]).unwrap();
     assert_eq!(run_cli(missing_cli), 4);
 }
 
 #[test]
 fn rejects_type_mismatches_forward_refs_duplicate_ids_and_bad_globs() {
     let forward_ref = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 workflow:
   - id: first
     op: fs.stat
@@ -62,7 +62,7 @@ workflow:
     assert!(matches!(err, SkillError::TypeCheck(_)));
 
     let dup_id = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 workflow:
   - id: s1
     op: fs.stat
@@ -75,7 +75,7 @@ workflow:
     assert!(matches!(err, SkillError::Validation(_)));
 
     let type_mismatch = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 inputs:
   n: { type: integer, default: "not_an_int" }
 workflow:
@@ -87,7 +87,7 @@ workflow:
     assert!(matches!(err, SkillError::TypeCheck(_)));
 
     let bad_glob = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 workflow:
   - id: discover
     op: fs.glob
@@ -99,7 +99,7 @@ workflow:
     assert!(matches!(err, SkillError::Validation(_)));
 
     let for_each_agent = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 inputs:
   items: { type: "list<string>", required: true }
 workflow:

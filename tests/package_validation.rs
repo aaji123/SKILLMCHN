@@ -1,4 +1,4 @@
-use skillvm::{load_skill_package, SkillError, SkillKind};
+use skillmchn::{load_skill_package, SkillError, SkillKind};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +15,7 @@ impl TempTestDir {
             .unwrap()
             .as_nanos();
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("skillvm_pkg_test_{label}_{nanos}_{seq}"));
+        let p = std::env::temp_dir().join(format!("skillmchn_pkg_test_{label}_{nanos}_{seq}"));
         fs::create_dir_all(&p).unwrap();
         Self(p)
     }
@@ -36,7 +36,7 @@ fn create_skill_dir(root: &Path, name: &str, skill_md: &str, wf_yaml: Option<&st
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("SKILL.md"), skill_md).unwrap();
     if let Some(y) = wf_yaml {
-        fs::write(dir.join("skillvm.yaml"), y).unwrap();
+        fs::write(dir.join("skillmchn.yaml"), y).unwrap();
     }
     dir
 }
@@ -61,7 +61,7 @@ fn classifies_knowledge_executable_and_hybrid_skills() {
         "exe-me",
         "---\nname: exe-me\ndescription: Executable skill.\n---\n",
         Some(
-            "schema: skillvm/v1\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs:\n      path: \"./a.txt\"\n",
+            "schema: skillmchn/v1\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs:\n      path: \"./a.txt\"\n",
         ),
     );
     let pkg_e = load_skill_package(&exe).unwrap();
@@ -72,7 +72,7 @@ fn classifies_knowledge_executable_and_hybrid_skills() {
         "hyb-me",
         "---\nname: hyb-me\ndescription: Hybrid skill.\n---\n",
         Some(
-            "schema: skillvm/v1\nworkflow:\n  - id: a1\n    agent:\n      task: \"Judge\"\n      output_schema:\n        ok: { type: boolean, required: true }\n",
+            "schema: skillmchn/v1\nworkflow:\n  - id: a1\n    agent:\n      task: \"Judge\"\n      output_schema:\n        ok: { type: boolean, required: true }\n",
         ),
     );
     let pkg_h = load_skill_package(&hyb).unwrap();
@@ -137,15 +137,15 @@ fn fingerprint_is_deterministic_across_crlf_and_lf_and_assets() {
     fs::create_dir_all(lf_dir2.join("assets/sub")).unwrap();
 
     let md = "---\nname: lf-pkg\ndescription: Determinism test.\n---\nBody\n";
-    let wf = "schema: skillvm/v1\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs:\n      path: \"./a.txt\"\n";
+    let wf = "schema: skillmchn/v1\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs:\n      path: \"./a.txt\"\n";
 
     fs::write(lf_dir.join("SKILL.md"), md).unwrap();
-    fs::write(lf_dir.join("skillvm.yaml"), wf).unwrap();
+    fs::write(lf_dir.join("skillmchn.yaml"), wf).unwrap();
     fs::write(lf_dir.join("assets/sub/a.bin"), b"A").unwrap();
     fs::write(lf_dir.join("assets/b.bin"), b"B").unwrap();
 
     fs::write(lf_dir2.join("SKILL.md"), md.replace('\n', "\r\n")).unwrap();
-    fs::write(lf_dir2.join("skillvm.yaml"), wf.replace('\n', "\r\n")).unwrap();
+    fs::write(lf_dir2.join("skillmchn.yaml"), wf.replace('\n', "\r\n")).unwrap();
     fs::write(lf_dir2.join("assets/sub/a.bin"), b"A").unwrap();
     fs::write(lf_dir2.join("assets/b.bin"), b"B").unwrap();
 

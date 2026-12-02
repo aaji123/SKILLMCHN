@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Git workflow helper and pre-push safety check for SKILLVM.
+    Git workflow helper and pre-push safety check for SKILLMCHN.
 .DESCRIPTION
     Supports inspecting branch/remote status, validating no secrets or build artifacts are
     staged/unignored before committing, and verifying remote push synchronization.

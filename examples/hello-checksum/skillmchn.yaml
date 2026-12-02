@@ -1,4 +1,4 @@
-schema: skillvm/v1
+schema: skillmchn/v1
 version: "0.1.0"
 
 inputs:

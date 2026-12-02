@@ -1,7 +1,7 @@
 use serde::Serialize;
 use thiserror::Error;
 
-/// Unified error taxonomy for SKILLVM Milestone 1 and beyond.
+/// Unified error taxonomy for SKILLMCHN Milestone 1 and beyond.
 #[derive(Debug, Error)]
 pub enum SkillError {
     #[error("package load error: {0}")]

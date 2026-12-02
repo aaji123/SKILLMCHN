@@ -5,4 +5,4 @@ license: Apache-2.0
 ---
 
 # Hello Checksum
-Use this skill via `skillvm run ./examples/hello-checksum --input file=./notes.txt --allow-read . --allow-write .`.
+Use this skill via `skillmchn run ./examples/hello-checksum --input file=./notes.txt --allow-read . --allow-write .`.

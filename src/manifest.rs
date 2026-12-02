@@ -227,7 +227,7 @@ pub fn parse_yaml_strict<T: serde::de::DeserializeOwned>(
 }
 
 pub fn parse_workflow_manifest(yaml: &str) -> Result<RawWorkflowManifest, SkillError> {
-    parse_yaml_strict(yaml, "skillvm.yaml")
+    parse_yaml_strict(yaml, "skillmchn.yaml")
 }
 
 pub fn parse_skill_md_frontmatter(

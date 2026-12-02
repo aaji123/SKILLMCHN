@@ -1,7 +1,7 @@
-use skillvm::ir::lower_and_validate;
-use skillvm::manifest::parse_workflow_manifest;
-use skillvm::path_norm::normalize_relative_path;
-use skillvm::SkillError;
+use skillmchn::ir::lower_and_validate;
+use skillmchn::manifest::parse_workflow_manifest;
+use skillmchn::path_norm::normalize_relative_path;
+use skillmchn::SkillError;
 
 #[test]
 fn blocks_windows_ads_trailing_dots_devices_and_staging_paths() {
@@ -18,8 +18,8 @@ fn blocks_windows_ads_trailing_dots_devices_and_staging_paths() {
         "NUL.txt",
         "COM1",
         "LPT3",
-        ".skillvm-stage/run_1/out.png",
-        "assets/.skillvm/state.json",
+        ".skillmchn-stage/run_1/out.png",
+        "assets/.skillmchn/state.json",
         "/etc/passwd",
         "bad\0.txt",
     ];
@@ -33,7 +33,7 @@ fn blocks_windows_ads_trailing_dots_devices_and_staging_paths() {
 fn rejects_yaml_bombs_deep_nesting_and_duplicate_keys() {
     // Billion-laughs anchor bomb
     let mut bomb = String::from(
-        "schema: skillvm/v1\na: &a [\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\"]\n",
+        "schema: skillmchn/v1\na: &a [\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\"]\n",
     );
     let keys = ["b", "c", "d", "e", "f", "g", "h"];
     let mut prev = "a";
@@ -48,14 +48,14 @@ fn rejects_yaml_bombs_deep_nesting_and_duplicate_keys() {
 
     // 100-deep nesting
     let deep = format!(
-        "schema: skillvm/v1\nworkflow: {}",
+        "schema: skillmchn/v1\nworkflow: {}",
         "[".repeat(100) + "1" + &"]".repeat(100)
     );
     let err = parse_workflow_manifest(&deep).unwrap_err();
     assert!(matches!(err, SkillError::ManifestParse(_)));
 
     // Duplicate mapping keys
-    let dup_key = "schema: skillvm/v1\nschema: skillvm/v2\nworkflow: []\n";
+    let dup_key = "schema: skillmchn/v1\nschema: skillmchn/v2\nworkflow: []\n";
     let err = parse_workflow_manifest(dup_key).unwrap_err();
     assert!(matches!(err, SkillError::ManifestParse(_)));
 }
@@ -63,7 +63,7 @@ fn rejects_yaml_bombs_deep_nesting_and_duplicate_keys() {
 #[test]
 fn rejects_string_interpolation_and_mixed_ref_keys_and_allows_literal_escape() {
     let interp = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 inputs:
   dir: { type: path, required: true }
 workflow:
@@ -76,7 +76,7 @@ workflow:
     assert!(matches!(err, SkillError::Validation(_)));
 
     let mixed_ref = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 workflow:
   - id: s1
     op: fs.write_text
@@ -90,7 +90,7 @@ workflow:
     assert!(matches!(err, SkillError::Validation(_)));
 
     let literal_escape = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 workflow:
   - id: ask
     agent:
@@ -110,7 +110,7 @@ workflow:
 fn enforces_when_skip_flow_safety_via_step_ran() {
     // Unguarded downstream read of `when`-guarded step must fail validation
     let unsafe_when = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 inputs:
   run_hash: { type: boolean, default: false }
 workflow:
@@ -130,7 +130,7 @@ workflow:
 
     // Guarded by `{ step_ran: "hash" }` must succeed
     let safe_when = r#"
-schema: skillvm/v1
+schema: skillmchn/v1
 inputs:
   run_hash: { type: boolean, default: false }
 workflow:
@@ -151,15 +151,15 @@ workflow:
 
 #[test]
 fn enforces_0_1_0_capability_restrictions() {
-    let net_true = "schema: skillvm/v1\ncapabilities:\n  network: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
+    let net_true = "schema: skillmchn/v1\ncapabilities:\n  network: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
     let err = lower_and_validate(parse_workflow_manifest(net_true).unwrap()).unwrap_err();
     assert_eq!(err.exit_code(), 5);
 
-    let shell_true = "schema: skillvm/v1\ncapabilities:\n  shell: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
+    let shell_true = "schema: skillmchn/v1\ncapabilities:\n  shell: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
     let err = lower_and_validate(parse_workflow_manifest(shell_true).unwrap()).unwrap_err();
     assert_eq!(err.exit_code(), 5);
 
-    let overwrite_true = "schema: skillvm/v1\ncapabilities:\n  filesystem:\n    overwrite: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
+    let overwrite_true = "schema: skillmchn/v1\ncapabilities:\n  filesystem:\n    overwrite: true\nworkflow:\n  - id: s1\n    op: fs.stat\n    inputs: { path: \"./a\" }\n";
     let err = lower_and_validate(parse_workflow_manifest(overwrite_true).unwrap()).unwrap_err();
     assert_eq!(err.exit_code(), 4);
 }

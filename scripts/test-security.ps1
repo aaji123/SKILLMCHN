@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Runs security regression and path/YAML validation tests for SKILLVM.
+    Runs security regression and path/YAML validation tests for SKILLMCHN.
 .EXITCODES
     0 = All security tests passed
     1 = One or more tests failed

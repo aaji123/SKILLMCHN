@@ -1,5 +1,5 @@
 use clap::Parser;
-use skillvm::cli::{run_cli, Cli};
+use skillmchn::cli::{run_cli, Cli};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -11,7 +11,7 @@ fn main() -> ExitCode {
             return if code == 0 {
                 ExitCode::SUCCESS
             } else {
-                // Map CLI usage errors to SKILLVM's normative exit code 4
+                // Map CLI usage errors to SKILLMCHN's normative exit code 4
                 ExitCode::from(4)
             };
         }

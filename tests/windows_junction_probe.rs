@@ -1,7 +1,7 @@
 #![cfg(windows)]
 
-use skillvm::types::Value;
-use skillvm::{execute_package, load_skill_package, HostPolicy, RunOptions, SkillError};
+use skillmchn::types::Value;
+use skillmchn::{execute_package, load_skill_package, HostPolicy, RunOptions, SkillError};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ impl TempDirGuard {
             .unwrap()
             .as_nanos();
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("skillvm_junc_{label}_{nanos}_{seq}"));
+        let p = std::env::temp_dir().join(format!("skillmchn_junc_{label}_{nanos}_{seq}"));
         fs::create_dir_all(&p).unwrap();
         Self(p)
     }
@@ -64,7 +64,7 @@ fn probe_ntfs_junction_confinement() {
         return;
     }
 
-    // Junction created! Test reading through SKILLVM CapabilityManager + fs.read_text
+    // Junction created! Test reading through SKILLMCHN CapabilityManager + fs.read_text
     let skill_dir = tmp.path().join("junc-skill");
     fs::create_dir_all(&skill_dir).unwrap();
     fs::write(
@@ -73,8 +73,8 @@ fn probe_ntfs_junction_confinement() {
     )
     .unwrap();
     fs::write(
-        skill_dir.join("skillvm.yaml"),
-        r#"schema: skillvm/v1
+        skill_dir.join("skillmchn.yaml"),
+        r#"schema: skillmchn/v1
 inputs:
   dir: { type: path, required: true }
   target: { type: path, required: true }
@@ -119,6 +119,6 @@ workflow:
     );
     assert!(
         matches!(res, Err(SkillError::CapabilityDenied(_))),
-        "SKILLVM + cap-std MUST block reading outside target via NTFS junction, got: {res:?}"
+        "SKILLMCHN + cap-std MUST block reading outside target via NTFS junction, got: {res:?}"
     );
 }

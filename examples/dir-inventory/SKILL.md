@@ -6,4 +6,4 @@ license: Apache-2.0
 
 # Directory Inventory
 Run via:
-`skillvm run ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json`
+`skillmchn run ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json`

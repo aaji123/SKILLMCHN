@@ -53,7 +53,7 @@ pub fn check_no_interpolation(s: &str) -> Result<(), SkillError> {
     if let Some(start) = s.find("${") {
         if s[start + 2..].contains('}') {
             return Err(SkillError::Validation(format!(
-                "string interpolation '${{...}}' is forbidden in skillvm/v1: {s:?}; use typed {{ ref: ... }} or {{ path_join: [...] }}"
+                "string interpolation '${{...}}' is forbidden in skillmchn/v1: {s:?}; use typed {{ ref: ... }} or {{ path_join: [...] }}"
             )));
         }
     }

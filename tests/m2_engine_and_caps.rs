@@ -1,7 +1,7 @@
 use clap::Parser;
-use skillvm::cli::{run_cli, Cli};
-use skillvm::types::Value;
-use skillvm::{execute_package, load_skill_package, HostPolicy, RunOptions, SkillError};
+use skillmchn::cli::{run_cli, Cli};
+use skillmchn::types::Value;
+use skillmchn::{execute_package, load_skill_package, HostPolicy, RunOptions, SkillError};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ impl TempDirGuard {
             .unwrap()
             .as_nanos();
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("skillvm_m2_test_{label}_{nanos}_{seq}"));
+        let p = std::env::temp_dir().join(format!("skillmchn_m2_test_{label}_{nanos}_{seq}"));
         fs::create_dir_all(&p).unwrap();
         Self(p)
     }
@@ -50,10 +50,10 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
     fs::write(data.join("a.txt"), b"alpha").unwrap();
     fs::write(data.join("sub/m.txt"), b"middle").unwrap();
     // Internal runtime dirs must be excluded from fs.glob
-    fs::create_dir_all(data.join(".skillvm-stage/run_1")).unwrap();
-    fs::write(data.join(".skillvm-stage/run_1/staged.txt"), b"HIDDEN").unwrap();
-    fs::create_dir_all(data.join(".skillvm/runs")).unwrap();
-    fs::write(data.join(".skillvm/runs/state.txt"), b"HIDDEN2").unwrap();
+    fs::create_dir_all(data.join(".skillmchn-stage/run_1")).unwrap();
+    fs::write(data.join(".skillmchn-stage/run_1/staged.txt"), b"HIDDEN").unwrap();
+    fs::create_dir_all(data.join(".skillmchn/runs")).unwrap();
+    fs::write(data.join(".skillmchn/runs/state.txt"), b"HIDDEN2").unwrap();
 
     let pkg = load_skill_package(&repo_example("dir-inventory")).unwrap();
 
@@ -92,13 +92,13 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
     assert!(files[0].ends_with("/a.txt"));
     assert!(files[1].ends_with("/sub/m.txt"));
     assert!(files[2].ends_with("/z.txt"));
-    assert!(files.iter().all(|f| !f.contains(".skillvm")));
+    assert!(files.iter().all(|f| !f.contains(".skillmchn")));
     assert_eq!(res.steps[3].id, "hashes");
     assert_eq!(res.steps[3].status, "success");
 
     // 2) Run via CLI with include_hashes=false (exercises `when` skip + `step_ran` gating)
     let cli = Cli::try_parse_from([
-        "skillvm",
+        "skillmchn",
         "run",
         repo_example("dir-inventory").to_str().unwrap(),
         "--input",
@@ -126,7 +126,7 @@ fn enforces_capability_intersection_and_denies_missing_or_narrowed_access() {
 
     // Missing --allow-read must fail with exit 5
     let cli_denied = Cli::try_parse_from([
-        "skillvm",
+        "skillmchn",
         "run",
         repo_example("dir-inventory").to_str().unwrap(),
         "--input",
@@ -146,8 +146,8 @@ fn enforces_capability_intersection_and_denies_missing_or_narrowed_access() {
     )
     .unwrap();
     fs::write(
-        skill_dir.join("skillvm.yaml"),
-        r#"schema: skillvm/v1
+        skill_dir.join("skillmchn.yaml"),
+        r#"schema: skillmchn/v1
 inputs:
   allowed_dir: { type: path, required: true }
   target_file: { type: path, required: true }
@@ -212,8 +212,8 @@ fn enforces_limits_contracts_and_unsupported_milestone_ops() {
     )
     .unwrap();
     fs::write(
-        skill_bytes.join("skillvm.yaml"),
-        r#"schema: skillvm/v1
+        skill_bytes.join("skillmchn.yaml"),
+        r#"schema: skillmchn/v1
 inputs:
   file: { type: path, required: true }
 capabilities:
@@ -258,8 +258,8 @@ workflow:
     )
     .unwrap();
     fs::write(
-        skill_loop.join("skillvm.yaml"),
-        r#"schema: skillvm/v1
+        skill_loop.join("skillmchn.yaml"),
+        r#"schema: skillmchn/v1
 inputs:
   dir: { type: path, required: true }
 capabilities:

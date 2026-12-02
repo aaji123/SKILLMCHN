@@ -172,7 +172,7 @@ fn collect_assets_sorted(
     Ok(())
 }
 
-/// Loads, validates, classifies, and fingerprints a SKILLVM package directory.
+/// Loads, validates, classifies, and fingerprints a SKILLMCHN package directory.
 pub fn load_skill_package(path: &Path) -> Result<SkillPackage, SkillError> {
     let canonical_root = std::fs::canonicalize(path).map_err(|e| {
         SkillError::PackageLoad(format!(
@@ -224,8 +224,8 @@ pub fn load_skill_package(path: &Path) -> Result<SkillPackage, SkillError> {
         allowed_tools: fm.allowed_tools,
     };
 
-    let (workflow_raw_norm, workflow) = if pkg_dir.exists("skillvm.yaml") {
-        let raw_yaml = read_bounded_utf8(&pkg_dir, "skillvm.yaml", MAX_MANIFEST_BYTES)?;
+    let (workflow_raw_norm, workflow) = if pkg_dir.exists("skillmchn.yaml") {
+        let raw_yaml = read_bounded_utf8(&pkg_dir, "skillmchn.yaml", MAX_MANIFEST_BYTES)?;
         let parsed = parse_workflow_manifest(&raw_yaml)?;
         let ir = lower_and_validate(parsed)?;
         (Some(raw_yaml.replace("\r\n", "\n")), Some(ir))
@@ -244,7 +244,7 @@ pub fn load_skill_package(path: &Path) -> Result<SkillPackage, SkillError> {
     let skill_md_norm = skill_md_raw.replace("\r\n", "\n");
     hash_record(&mut hasher, b"SKILL.md", skill_md_norm.as_bytes());
     if let Some(ref wf) = workflow_raw_norm {
-        hash_record(&mut hasher, b"skillvm.yaml", wf.as_bytes());
+        hash_record(&mut hasher, b"skillmchn.yaml", wf.as_bytes());
     }
     if pkg_dir.exists("assets") {
         let assets_dir = pkg_dir.open_dir("assets")?;

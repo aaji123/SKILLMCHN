@@ -9,7 +9,7 @@ use crate::types::{value_matches_type, FieldSchema, Type, Value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const WORKFLOW_SCHEMA_V1: &str = "skillvm/v1";
+pub const WORKFLOW_SCHEMA_V1: &str = "skillmchn/v1";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct InputSpec {
@@ -281,7 +281,7 @@ fn lower_step_kind(raw: &RawStep) -> Result<StepKind, SkillError> {
     unreachable!()
 }
 
-/// Lowers and statically validates a raw `skillvm.yaml` manifest into `WorkflowIr`.
+/// Lowers and statically validates a raw `skillmchn.yaml` manifest into `WorkflowIr`.
 pub fn lower_and_validate(raw: RawWorkflowManifest) -> Result<WorkflowIr, SkillError> {
     if raw.schema != WORKFLOW_SCHEMA_V1 {
         return Err(SkillError::Validation(format!(
@@ -296,17 +296,17 @@ pub fn lower_and_validate(raw: RawWorkflowManifest) -> Result<WorkflowIr, SkillE
     }
     if raw.capabilities.network {
         return Err(SkillError::CapabilityDenied(
-            "network: true is not supported in SKILLVM 0.1.0".into(),
+            "network: true is not supported in SKILLMCHN 0.1.0".into(),
         ));
     }
     if raw.capabilities.shell {
         return Err(SkillError::CapabilityDenied(
-            "shell: true is forbidden in SKILLVM 0.1.0".into(),
+            "shell: true is forbidden in SKILLMCHN 0.1.0".into(),
         ));
     }
     if raw.capabilities.filesystem.overwrite {
         return Err(SkillError::Validation(
-            "capabilities.filesystem.overwrite: true is not supported in SKILLVM 0.1.0 (create-only commits enforced; deferred to 0.2.0)".into(),
+            "capabilities.filesystem.overwrite: true is not supported in SKILLMCHN 0.1.0 (create-only commits enforced; deferred to 0.2.0)".into(),
         ));
     }
 

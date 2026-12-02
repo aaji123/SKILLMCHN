@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "skillvm",
+    name = "skillmchn",
     version,
     about = "Lightweight, capability-confined execution runtime for Agent Skills"
 )]
@@ -21,7 +21,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Validate SKILL.md, skillvm.yaml, types, references, and security policies
+    /// Validate SKILL.md, skillmchn.yaml, types, references, and security policies
     Validate {
         /// Path to the skill package directory
         skill_dir: PathBuf,

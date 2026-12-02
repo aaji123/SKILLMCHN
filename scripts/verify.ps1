@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-command verification pipeline for SKILLVM Milestone 1.
+    One-command verification pipeline for SKILLMCHN.
 .DESCRIPTION
     Runs formatting check, Clippy (-D warnings), unit + integration tests, release build,
     CLI smoke checks against examples/, and the documentation/Obsidian vault audit.
@@ -36,12 +36,12 @@ try {
         Write-Host '=== [4/6] Skipping release build (-SkipRelease); building debug binary ===' -ForegroundColor Yellow
         cargo build --offline
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        $BinPath = Join-Path $RepoRoot 'target\debug\skillvm.exe'
+        $BinPath = Join-Path $RepoRoot 'target\debug\skillmchn.exe'
     } else {
         Write-Host '=== [4/6] Release build (cargo build --release) ===' -ForegroundColor Cyan
         cargo build --offline --release
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        $BinPath = Join-Path $RepoRoot 'target\release\skillvm.exe'
+        $BinPath = Join-Path $RepoRoot 'target\release\skillmchn.exe'
     }
 
     Write-Host '=== [5/6] CLI smoke tests against examples/ ===' -ForegroundColor Cyan
@@ -75,7 +75,7 @@ try {
     }
 
     # Milestone 2 CLI `run` smoke tests (positive + capability-denial negative)
-    $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("skillvm_smoke_" + [System.Guid]::NewGuid().ToString('N'))
+    $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("skillmchn_smoke_" + [System.Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $smokeDir -Force | Out-Null
     try {
         Set-Content -LiteralPath (Join-Path $smokeDir 'sample.txt') -Value 'smoke' -NoNewline

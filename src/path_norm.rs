@@ -5,13 +5,13 @@ const WIN32_RESERVED_DEVICES: &[&str] = &[
     "COM8", "COM9", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
-const RESERVED_RUNTIME_DIRS: &[&str] = &[".skillvm-stage", ".skillvm"];
+const RESERVED_RUNTIME_DIRS: &[&str] = &[".skillmchn-stage", ".skillmchn"];
 
 /// Normalizes and strictly validates a workflow relative path before it ever reaches `cap-std`.
 ///
 /// Rejects NUL bytes, backslashes, colons (drive letters & NTFS Alternate Data Streams),
 /// leading `/`, `..` traversal segments, trailing `.` or ` ` on components, Win32 device names,
-/// and reserved `.skillvm-stage` / `.skillvm` directories.
+/// and reserved `.skillmchn-stage` / `.skillmchn` directories.
 pub fn normalize_relative_path(raw: &str) -> Result<String, SkillError> {
     if raw.is_empty() {
         return Err(SkillError::CapabilityDenied("path cannot be empty".into()));
@@ -74,12 +74,12 @@ pub fn normalize_relative_path(raw: &str) -> Result<String, SkillError> {
     }
 }
 
-/// Validates a path literal declared in `skillvm.yaml`.
+/// Validates a path literal declared in `skillmchn.yaml`.
 pub fn validate_path_literal(raw: &str) -> Result<String, SkillError> {
     normalize_relative_path(raw)
 }
 
-/// Validates a single relative path segment (rejects ADS `:`, trailing `.`/` `, Win32 devices, `.skillvm*`).
+/// Validates a single relative path segment (rejects ADS `:`, trailing `.`/` `, Win32 devices, `.skillmchn*`).
 pub fn validate_path_component(seg: &str, raw_context: &str) -> Result<(), SkillError> {
     if seg.contains(':') {
         return Err(SkillError::CapabilityDenied(format!(
@@ -108,7 +108,7 @@ pub fn validate_path_component(seg: &str, raw_context: &str) -> Result<(), Skill
 
 /// Validates and lexically resolves an absolute or relative runtime path (from host CLI `--input` or
 /// resolved step output) without touching the OS filesystem. Rejects `..`, NUL bytes, ADS colons,
-/// trailing dots/spaces, Win32 reserved device names, and `.skillvm-stage`/`.skillvm`.
+/// trailing dots/spaces, Win32 reserved device names, and `.skillmchn-stage`/`.skillmchn`.
 pub fn normalize_runtime_path(
     raw: &str,
     canonical_cwd: &std::path::Path,
@@ -217,8 +217,8 @@ mod tests {
             "NUL.txt",
             "com1",
             "LPT9.log",
-            ".skillvm-stage/run_1/out.txt",
-            "assets/.skillvm/state.json",
+            ".skillmchn-stage/run_1/out.txt",
+            "assets/.skillmchn/state.json",
             "bad\0name.txt",
         ];
         for p in bad {

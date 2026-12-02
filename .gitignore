@@ -5,8 +5,8 @@
 *.exe
 
 # Runtime state and staging
-.skillvm/
-.skillvm-stage/
+.skillmchn/
+.skillmchn-stage/
 
 # Temporary / backup files
 *.tmp

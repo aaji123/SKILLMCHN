@@ -141,7 +141,7 @@ pub fn execute_package(
 ) -> Result<ExecutionResult, SkillError> {
     if pkg.kind == SkillKind::Knowledge {
         return Err(SkillError::Validation(format!(
-            "skill {:?} is a Knowledge skill (no skillvm.yaml) and cannot be executed",
+            "skill {:?} is a Knowledge skill (no skillmchn.yaml) and cannot be executed",
             pkg.metadata.name
         )));
     }
