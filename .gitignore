@@ -1,0 +1,28 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+*.exe
+
+# Runtime state and staging
+.skillvm/
+.skillvm-stage/
+
+# Temporary / backup files
+*.tmp
+*.bak
+*.log
+
+# Secrets and local environment
+.env
+.env.*
+
+# OS / IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Obsidian local workspace state (keep vault notes and core settings tracked)
+SKILLVM VAULT/.obsidian/workspace*.json
+SKILLVM VAULT/.trash/

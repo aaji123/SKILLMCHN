@@ -1,0 +1,112 @@
+schema: skillvm/v1
+version: "1.0.0"
+
+inputs:
+  directory:
+    type: path
+    required: true
+  max_width:
+    type: integer
+    default: 2048
+    min: 64
+    max: 8192
+
+capabilities:
+  filesystem:
+    read:
+      - { ref: input.directory }
+    write:
+      - { path_join: [{ ref: input.directory }, "optimized"] }
+    overwrite: false
+  network: false
+  shell: false
+
+limits:
+  max_steps: 20
+  max_items: 500
+  max_total_iterations: 2000
+  exec_timeout_sec: 120
+  handoff_timeout_sec: 3600
+  max_output_bytes: 10485760
+
+preconditions:
+  - condition: { exists: { ref: input.directory } }
+    message: "Target image directory must exist"
+
+workflow:
+  - id: discover
+    op: fs.glob
+    inputs:
+      root: { ref: input.directory }
+      pattern: "**/*.{png,jpg,jpeg,webp}"
+
+  - id: assert_found
+    assert:
+      condition: { gt: [{ ref: step.discover.count }, 0] }
+      message: "No supported images found in input directory"
+
+  - id: inspect_originals
+    op: image.inspect
+    for_each:
+      list: { ref: step.discover.files }
+      max_items: 500
+    inputs:
+      path: { ref: item }
+
+  - id: optimize
+    op: image.optimize
+    for_each:
+      list: { ref: step.discover.files }
+      max_items: 500
+    inputs:
+      source: { ref: item }
+      dest_dir: { path_join: [{ ref: input.directory }, "optimized"] }
+      base_dir: { ref: input.directory }
+      max_width: { ref: input.max_width }
+
+  - id: validate
+    op: image.validate
+    for_each:
+      list: { ref: step.optimize.items }
+      max_items: 500
+    inputs:
+      path: { ref: item.output }
+
+  - id: assess_quality
+    agent:
+      task: >
+        Review the original and optimized image metadata (and inspect generated images if needed).
+        Determine whether visual quality and resolution trade-offs are acceptable.
+      inputs:
+        originals: { ref: step.inspect_originals.items }
+        optimized: { ref: step.optimize.items }
+      output_schema:
+        acceptable:
+          type: boolean
+          required: true
+        explanation:
+          type: string
+          required: true
+
+  - id: require_quality
+    assert:
+      condition: { eq: [{ ref: step.assess_quality.acceptable }, true] }
+      message: "Agent quality assessment rejected optimized images"
+
+postconditions:
+  - condition:
+      eq:
+        - { len: { ref: step.optimize.items } }
+        - { ref: step.discover.count }
+    message: "Every discovered image must produce one optimized output"
+  - condition:
+      all:
+        list: { ref: step.validate.items }
+        predicate: { eq: [{ ref: item.valid }, true] }
+    message: "All optimized images must decode cleanly"
+
+outputs:
+  optimized_images: { ref: step.optimize.items }
+  validation_results: { ref: step.validate.items }
+  quality_acceptable: { ref: step.assess_quality.acceptable }
+  quality_explanation: { ref: step.assess_quality.explanation }

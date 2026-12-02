@@ -1,0 +1,48 @@
+schema: skillvm/v1
+version: "0.1.0"
+
+inputs:
+  file:
+    type: path
+    required: true
+  out_file:
+    type: path
+    default: "./checksum.txt"
+
+capabilities:
+  filesystem:
+    read:
+      - { ref: input.file }
+    write:
+      - { ref: input.out_file }
+    overwrite: false
+  network: false
+  shell: false
+
+limits:
+  max_steps: 5
+  exec_timeout_sec: 10
+
+preconditions:
+  - condition: { exists: { ref: input.file } }
+    message: "Input file must exist"
+
+workflow:
+  - id: hash
+    op: fs.sha256
+    inputs:
+      path: { ref: input.file }
+
+  - id: write_manifest
+    op: fs.write_text
+    inputs:
+      path: { ref: input.out_file }
+      content: { ref: step.hash.sha256 }
+
+postconditions:
+  - condition: { exists: { ref: input.out_file } }
+    message: "Output checksum file must exist in staged workspace"
+
+outputs:
+  sha256: { ref: step.hash.sha256 }
+  manifest_path: { ref: step.write_manifest.path }
