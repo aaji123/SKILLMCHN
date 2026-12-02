@@ -198,6 +198,7 @@ fn hello_checksum_end_to_end_and_cli_receipt_json() {
                 allowed_write: vec![out_dir.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -263,6 +264,8 @@ fn hello_checksum_end_to_end_and_cli_receipt_json() {
         src_dir.to_str().unwrap(),
         "--allow-write",
         out_dir.to_str().unwrap(),
+        "--state-dir",
+        tmp.path().join("state").to_str().unwrap(),
         "--json",
     ])
     .unwrap();
@@ -353,6 +356,7 @@ outputs:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -419,6 +423,7 @@ workflow:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -467,6 +472,7 @@ workflow:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -507,6 +513,7 @@ fn enforces_write_capability_denial_and_path_attacks() {
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -558,6 +565,7 @@ workflow:
                 allowed_write: vec![parent.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -592,6 +600,7 @@ workflow:
                     allowed_write: vec![allowed.clone()],
                 },
                 cwd: allowed.clone(),
+                state_dir: None,
             },
         )
         .unwrap_err();
@@ -618,6 +627,7 @@ workflow:
                 allowed_write: vec![allowed.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -668,6 +678,7 @@ postconditions:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -735,6 +746,7 @@ workflow:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         };
         let mut in_b = BTreeMap::new();
         in_b.insert("dir".into(), Value::Path(ws.to_string_lossy().into_owned()));
@@ -745,6 +757,7 @@ workflow:
                 allowed_write: vec![ws.clone()],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         };
 
         let b1 = Arc::clone(&barrier);
@@ -824,6 +837,7 @@ workflow:
             allowed_write: vec![ws.clone()],
         },
         cwd: tmp.path().to_path_buf(),
+        state_dir: None,
     };
 
     // 1) Failure before WAL write

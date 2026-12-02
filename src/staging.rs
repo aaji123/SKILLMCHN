@@ -1,7 +1,9 @@
 use crate::capability::CapabilityManager;
 use crate::error::SkillError;
+use crate::handoff::StagedPreviewPath;
 use crate::path_norm::normalize_relative_path;
 use crate::receipt::FileRecord;
+use crate::state::{validate_run_id, PersistedStagedFile};
 use cap_std::fs::{Dir, File, OpenOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -492,6 +494,237 @@ impl StagingManager {
         Ok(Some((file, info)))
     }
 
+    /// Reconstructs and cryptographically verifies staged files from persisted `RunState`.
+    pub fn restore_from_state(
+        run_id: String,
+        caps: &CapabilityManager,
+        persisted: &[PersistedStagedFile],
+    ) -> Result<Self, SkillError> {
+        validate_run_id(&run_id)?;
+        let mut mgr = Self::new(run_id.clone());
+
+        for entry in persisted {
+            let grant_dir = caps.write_grant_dir(entry.grant_idx).ok_or_else(|| {
+                SkillError::StateError(format!(
+                    "staged file {:?} references missing write grant {}",
+                    entry.dest_rel, entry.grant_idx
+                ))
+            })?;
+
+            if let std::collections::btree_map::Entry::Vacant(e) = mgr.grants.entry(entry.grant_idx)
+            {
+                let stage_root = grant_dir.open_dir(STAGE_DIR_NAME).map_err(|err| {
+                    SkillError::FingerprintMismatch(format!(
+                        "missing staging root for resumed run {run_id:?}: {err}"
+                    ))
+                })?;
+                let run_stage_dir = stage_root.open_dir(&run_id).map_err(|err| {
+                    SkillError::FingerprintMismatch(format!(
+                        "missing run staging directory for {run_id:?}: {err}"
+                    ))
+                })?;
+                e.insert(GrantStage {
+                    run_stage_dir,
+                    entries: Vec::new(),
+                });
+            }
+
+            let run_dir = &mgr.grants[&entry.grant_idx].run_stage_dir;
+            let mut f = run_dir.open(&entry.staged_rel).map_err(|e| {
+                SkillError::FingerprintMismatch(format!(
+                    "missing staged file {} for {}: {e}",
+                    entry.staged_rel, entry.logical_path
+                ))
+            })?;
+
+            let mut hasher = Sha256::new();
+            let mut total_bytes: u64 = 0;
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                let n = f.read(&mut buf).map_err(|e| {
+                    SkillError::FingerprintMismatch(format!(
+                        "failed hashing staged file {}: {e}",
+                        entry.staged_rel
+                    ))
+                })?;
+                if n == 0 {
+                    break;
+                }
+                total_bytes += n as u64;
+                hasher.update(&buf[..n]);
+            }
+            let actual_sha = format!("sha256:{:x}", hasher.finalize());
+            if total_bytes != entry.bytes || actual_sha != entry.sha256 {
+                return Err(SkillError::FingerprintMismatch(format!(
+                    "staged file tamper/mismatch for {} (expected {} / {}, found {} / {})",
+                    entry.logical_path, entry.bytes, entry.sha256, total_bytes, actual_sha
+                )));
+            }
+
+            let target = caps.resolve_logical_path(&entry.logical_path)?;
+            let info = StagedFileInfo {
+                grant_idx: entry.grant_idx,
+                staged_rel: entry.staged_rel.clone(),
+                dest_rel: entry.dest_rel.clone(),
+                logical_path: entry.logical_path.clone(),
+                target: target.clone(),
+                bytes: entry.bytes,
+                sha256: entry.sha256.clone(),
+            };
+            mgr.grants
+                .get_mut(&entry.grant_idx)
+                .expect("present")
+                .entries
+                .push(info.clone());
+            mgr.by_logical.insert(target, info);
+            mgr.ordered_records.push(FileRecord {
+                path: entry.logical_path.clone(),
+                bytes: entry.bytes,
+                sha256: entry.sha256.clone(),
+            });
+        }
+
+        Ok(mgr)
+    }
+
+    pub fn staged_entries_snapshot(&self, caps: &CapabilityManager) -> Vec<PersistedStagedFile> {
+        self.grants
+            .values()
+            .flat_map(|gs| gs.entries.iter())
+            .map(|e| PersistedStagedFile {
+                grant_idx: e.grant_idx,
+                grant_root: caps
+                    .write_grant_root(e.grant_idx)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default(),
+                staged_rel: e.staged_rel.clone(),
+                dest_rel: e.dest_rel.clone(),
+                logical_path: e.logical_path.clone(),
+                bytes: e.bytes,
+                sha256: e.sha256.clone(),
+            })
+            .collect()
+    }
+
+    pub fn staged_preview_paths(&self, caps: &CapabilityManager) -> Vec<StagedPreviewPath> {
+        self.grants
+            .values()
+            .flat_map(|gs| gs.entries.iter())
+            .map(|e| {
+                let root = caps
+                    .write_grant_root(e.grant_idx)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                let staged_path = format!(
+                    "{}/{}/{}/{}",
+                    root.trim_end_matches('/'),
+                    STAGE_DIR_NAME,
+                    self.run_id,
+                    e.staged_rel
+                );
+                StagedPreviewPath {
+                    logical_output: e.logical_path.clone(),
+                    staged_path,
+                    sha256: e.sha256.clone(),
+                }
+            })
+            .collect()
+    }
+
+    /// Detects unrecorded `.part` files left in `.skillmchn-stage/<run_id>/` by an interrupted write op.
+    pub fn has_unrecorded_staged_files(
+        &self,
+        caps: &CapabilityManager,
+    ) -> Result<bool, SkillError> {
+        for grant_idx in 0..caps.write_grant_count() {
+            let Some(grant_dir) = caps.write_grant_dir(grant_idx) else {
+                continue;
+            };
+            let stage_root = match grant_dir.open_dir(STAGE_DIR_NAME) {
+                Ok(d) => d,
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) => {
+                    return Err(SkillError::Execution(format!(
+                        "failed opening staging root for unrecorded check: {e}"
+                    )));
+                }
+            };
+            let run_dir = match stage_root.open_dir(&self.run_id) {
+                Ok(d) => d,
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) => {
+                    return Err(SkillError::Execution(format!(
+                        "failed opening run stage dir for unrecorded check: {e}"
+                    )));
+                }
+            };
+            let entries = run_dir
+                .entries()
+                .map_err(|e| SkillError::Execution(format!("failed listing run stage dir: {e}")))?;
+            for entry in entries {
+                let Ok(entry) = entry else { continue };
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name == WAL_FILE_NAME || name == WAL_TMP_FILE_NAME {
+                    continue;
+                }
+                let recorded = self
+                    .grants
+                    .get(&grant_idx)
+                    .is_some_and(|gs| gs.entries.iter().any(|e| e.staged_rel == name));
+                if !recorded {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Checks whether all persisted staged files already exist at their committed destination paths with matching digests.
+    pub fn verify_committed_destinations_on_disk(
+        caps: &CapabilityManager,
+        persisted: &[PersistedStagedFile],
+    ) -> Result<bool, SkillError> {
+        if persisted.is_empty() {
+            return Ok(false);
+        }
+        for entry in persisted {
+            let Some(grant_dir) = caps.write_grant_dir(entry.grant_idx) else {
+                return Ok(false);
+            };
+            let mut f = match grant_dir.open(&entry.dest_rel) {
+                Ok(f) => f,
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+                Err(e) => {
+                    return Err(SkillError::Execution(format!(
+                        "failed verifying destination {:?}: {e}",
+                        entry.dest_rel
+                    )));
+                }
+            };
+            let mut hasher = Sha256::new();
+            let mut total_bytes: u64 = 0;
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                let n = f.read(&mut buf).map_err(|e| {
+                    SkillError::Execution(format!(
+                        "failed reading destination {:?}: {e}",
+                        entry.dest_rel
+                    ))
+                })?;
+                if n == 0 {
+                    break;
+                }
+                total_bytes += n as u64;
+                hasher.update(&buf[..n]);
+            }
+            let sha = format!("sha256:{:x}", hasher.finalize());
+            if total_bytes != entry.bytes || sha != entry.sha256 {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Cleans up pre-commit staged files (before any destination placement began).
     pub fn rollback_pre_commit(&mut self, caps: &CapabilityManager) {
         if self.grants.is_empty() {
@@ -816,6 +1049,152 @@ fn validate_wal_dest_rel(dest_rel: &str) -> Result<String, SkillError> {
     Ok(norm)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SingleRunRecoveryOutcome {
+    NothingToRecover,
+    PreWalCleaned,
+    AlreadyCommittedCleaned,
+    RolledBack,
+    RollbackFailed(String),
+    CorruptWal(String),
+}
+
+fn recover_run_in_stage_root(
+    grant_dir: &Dir,
+    stage_root: &Dir,
+    run_id: &str,
+) -> SingleRunRecoveryOutcome {
+    let run_dir = match stage_root.open_dir(run_id) {
+        Ok(d) => d,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return SingleRunRecoveryOutcome::NothingToRecover
+        }
+        Err(e) => {
+            return SingleRunRecoveryOutcome::CorruptWal(format!(
+                "could not open staging dir for {run_id}: {e}"
+            ));
+        }
+    };
+
+    let wal_bytes = match run_dir.read(WAL_FILE_NAME) {
+        Ok(b) => b,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            drop(run_dir);
+            let _ = retry_on_win_lock(|| stage_root.remove_dir_all(run_id));
+            return SingleRunRecoveryOutcome::PreWalCleaned;
+        }
+        Err(e) => {
+            return SingleRunRecoveryOutcome::CorruptWal(format!(
+                "could not read WAL for {run_id}; preserving staging dir: {e}"
+            ));
+        }
+    };
+
+    let mut wal: CommitWal = match serde_json::from_slice(&wal_bytes) {
+        Ok(w) => w,
+        Err(e) => {
+            return SingleRunRecoveryOutcome::CorruptWal(format!(
+                "malformed WAL in {run_id}; preserving evidence untouched: {e}"
+            ));
+        }
+    };
+
+    if wal.schema != WAL_SCHEMA_V1 {
+        return SingleRunRecoveryOutcome::CorruptWal(format!(
+            "unknown WAL schema {:?} in {run_id}; preserving evidence untouched",
+            wal.schema
+        ));
+    }
+
+    for w_entry in &wal.entries {
+        if let Err(e) = validate_wal_dest_rel(&w_entry.dest_rel) {
+            return SingleRunRecoveryOutcome::CorruptWal(format!(
+                "rejected unsafe WAL destination in {run_id}; preserving evidence: {e}"
+            ));
+        }
+    }
+
+    match wal.status {
+        WalStatus::Committed => {
+            drop(run_dir);
+            if retry_on_win_lock(|| stage_root.remove_dir_all(run_id)).is_ok() {
+                SingleRunRecoveryOutcome::AlreadyCommittedCleaned
+            } else {
+                SingleRunRecoveryOutcome::RollbackFailed(format!(
+                    "committed run {run_id} cleanup deferred (locked)"
+                ))
+            }
+        }
+        WalStatus::RolledBack => {
+            drop(run_dir);
+            if retry_on_win_lock(|| stage_root.remove_dir_all(run_id)).is_ok() {
+                SingleRunRecoveryOutcome::RolledBack
+            } else {
+                SingleRunRecoveryOutcome::RollbackFailed(format!(
+                    "rolled back run {run_id} cleanup deferred (locked)"
+                ))
+            }
+        }
+        WalStatus::Committing | WalStatus::RollingBack | WalStatus::RollbackFailed => {
+            wal.status = WalStatus::RollingBack;
+            let _ = write_wal_durable(&run_dir, &wal);
+
+            for idx in (0..wal.entries.len()).rev() {
+                if wal.entries[idx].state != WalEntryState::Placed {
+                    continue;
+                }
+                let safe_dest = match validate_wal_dest_rel(&wal.entries[idx].dest_rel) {
+                    Ok(d) => d,
+                    Err(e) => return SingleRunRecoveryOutcome::RollbackFailed(e.to_string()),
+                };
+                if let Err(e) = remove_file_with_retry(grant_dir, &safe_dest) {
+                    let msg = format!("recovery failed removing {safe_dest:?} for {run_id}: {e}");
+                    wal.status = WalStatus::RollbackFailed;
+                    wal.last_error = Some(msg.clone());
+                    let _ = write_wal_durable(&run_dir, &wal);
+                    return SingleRunRecoveryOutcome::RollbackFailed(msg);
+                }
+                wal.entries[idx].state = WalEntryState::Removed;
+            }
+
+            wal.status = WalStatus::RolledBack;
+            wal.last_error = None;
+            let _ = write_wal_durable(&run_dir, &wal);
+            drop(run_dir);
+            if retry_on_win_lock(|| stage_root.remove_dir_all(run_id)).is_ok() {
+                SingleRunRecoveryOutcome::RolledBack
+            } else {
+                SingleRunRecoveryOutcome::RollbackFailed(format!(
+                    "failed cleaning staging dir for {run_id} after rollback"
+                ))
+            }
+        }
+    }
+}
+
+/// Safely recovers or cleans ONLY the specified `run_id` inside `grant_dir`, leaving all other runs untouched.
+pub fn recover_single_run_transaction(
+    grant_dir: &Dir,
+    run_id: &str,
+) -> Result<SingleRunRecoveryOutcome, SkillError> {
+    validate_run_id(run_id)?;
+    let stage_root = match grant_dir.open_dir(STAGE_DIR_NAME) {
+        Ok(d) => d,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Ok(SingleRunRecoveryOutcome::NothingToRecover);
+        }
+        Err(e) => {
+            return Err(SkillError::Execution(format!(
+                "failed opening {STAGE_DIR_NAME} for run {run_id:?}: {e}"
+            )));
+        }
+    };
+    let outcome = recover_run_in_stage_root(grant_dir, &stage_root, run_id);
+    drop(stage_root);
+    let _ = retry_on_win_lock(|| grant_dir.remove_dir(STAGE_DIR_NAME));
+    Ok(outcome)
+}
+
 /// Scans `<grant_dir>/.skillmchn-stage/` and completes or rolls back interrupted commits safely.
 pub fn recover_incomplete_transactions(grant_dir: &Dir) -> Result<RecoveryReport, SkillError> {
     let mut report = RecoveryReport::default();
@@ -844,127 +1223,18 @@ pub fn recover_incomplete_transactions(grant_dir: &Dir) -> Result<RecoveryReport
     }
 
     for run_id in run_ids {
-        let Ok(run_dir) = stage_root.open_dir(&run_id) else {
-            continue;
-        };
-
-        let wal_bytes = match run_dir.read(WAL_FILE_NAME) {
-            Ok(b) => b,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                // Interrupted before WAL creation; drop handle then delete staging dir.
-                drop(run_dir);
-                let _ = retry_on_win_lock(|| stage_root.remove_dir_all(&run_id));
-                report.pre_wal_cleaned += 1;
-                continue;
+        match recover_run_in_stage_root(grant_dir, &stage_root, &run_id) {
+            SingleRunRecoveryOutcome::NothingToRecover => {}
+            SingleRunRecoveryOutcome::PreWalCleaned => report.pre_wal_cleaned += 1,
+            SingleRunRecoveryOutcome::AlreadyCommittedCleaned => report.committed_cleaned += 1,
+            SingleRunRecoveryOutcome::RolledBack => report.rolled_back += 1,
+            SingleRunRecoveryOutcome::RollbackFailed(msg) => {
+                report.rollback_failed += 1;
+                report.warnings.push(msg);
             }
-            Err(e) => {
+            SingleRunRecoveryOutcome::CorruptWal(msg) => {
                 report.corrupt_wals += 1;
-                report.warnings.push(format!(
-                    "could not read WAL for {run_id}; preserving staging dir: {e}"
-                ));
-                continue;
-            }
-        };
-
-        let mut wal: CommitWal = match serde_json::from_slice(&wal_bytes) {
-            Ok(w) => w,
-            Err(e) => {
-                report.corrupt_wals += 1;
-                report.warnings.push(format!(
-                    "malformed WAL in {run_id}; preserving evidence untouched: {e}"
-                ));
-                continue;
-            }
-        };
-
-        if wal.schema != WAL_SCHEMA_V1 {
-            report.corrupt_wals += 1;
-            report.warnings.push(format!(
-                "unknown WAL schema {:?} in {run_id}; preserving evidence untouched",
-                wal.schema
-            ));
-            continue;
-        }
-
-        // Validate every WAL destination path before touching anything in grant_dir.
-        let mut unsafe_wal = None;
-        for w_entry in &wal.entries {
-            if let Err(e) = validate_wal_dest_rel(&w_entry.dest_rel) {
-                unsafe_wal = Some(e.to_string());
-                break;
-            }
-        }
-        if let Some(reason) = unsafe_wal {
-            report.corrupt_wals += 1;
-            report.warnings.push(format!(
-                "rejected unsafe WAL destination in {run_id}; preserving evidence: {reason}"
-            ));
-            continue;
-        }
-
-        match wal.status {
-            WalStatus::Committed => {
-                drop(run_dir);
-                if retry_on_win_lock(|| stage_root.remove_dir_all(&run_id)).is_ok() {
-                    report.committed_cleaned += 1;
-                } else {
-                    report
-                        .warnings
-                        .push(format!("committed run {run_id} cleanup deferred (locked)"));
-                }
-            }
-            WalStatus::RolledBack => {
-                drop(run_dir);
-                if retry_on_win_lock(|| stage_root.remove_dir_all(&run_id)).is_ok() {
-                    report.rolled_back += 1;
-                } else {
-                    report.rollback_failed += 1;
-                }
-            }
-            WalStatus::Committing | WalStatus::RollingBack | WalStatus::RollbackFailed => {
-                wal.status = WalStatus::RollingBack;
-                let _ = write_wal_durable(&run_dir, &wal);
-
-                let mut failed = false;
-                for idx in (0..wal.entries.len()).rev() {
-                    if wal.entries[idx].state != WalEntryState::Placed {
-                        continue;
-                    }
-                    let safe_dest = match validate_wal_dest_rel(&wal.entries[idx].dest_rel) {
-                        Ok(d) => d,
-                        Err(e) => {
-                            failed = true;
-                            report.warnings.push(e.to_string());
-                            break;
-                        }
-                    };
-                    if let Err(e) = remove_file_with_retry(grant_dir, &safe_dest) {
-                        let msg =
-                            format!("recovery failed removing {safe_dest:?} for {run_id}: {e}");
-                        wal.status = WalStatus::RollbackFailed;
-                        wal.last_error = Some(msg.clone());
-                        let _ = write_wal_durable(&run_dir, &wal);
-                        report.warnings.push(msg);
-                        failed = true;
-                        break;
-                    }
-                    wal.entries[idx].state = WalEntryState::Removed;
-                }
-
-                if failed {
-                    report.rollback_failed += 1;
-                    continue;
-                }
-
-                wal.status = WalStatus::RolledBack;
-                wal.last_error = None;
-                let _ = write_wal_durable(&run_dir, &wal);
-                drop(run_dir);
-                if retry_on_win_lock(|| stage_root.remove_dir_all(&run_id)).is_ok() {
-                    report.rolled_back += 1;
-                } else {
-                    report.rollback_failed += 1;
-                }
+                report.warnings.push(msg);
             }
         }
     }

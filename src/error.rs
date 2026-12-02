@@ -42,6 +42,18 @@ pub enum SkillError {
 
     #[error("commit failed: {0}")]
     CommitFailed(String),
+
+    #[error("fingerprint or integrity mismatch: {0}")]
+    FingerprintMismatch(String),
+
+    #[error("execution state error: {0}")]
+    StateError(String),
+
+    #[error("execution lock contention: {0}")]
+    LockContention(String),
+
+    #[error("approval rejected: {0}")]
+    ApprovalRejected(String),
 }
 
 impl SkillError {
@@ -53,13 +65,17 @@ impl SkillError {
             | SkillError::ContractFailed(_)
             | SkillError::LimitExceeded(_)
             | SkillError::CommitRolledBack(_)
-            | SkillError::CommitFailed(_) => 1,
+            | SkillError::CommitFailed(_)
+            | SkillError::LockContention(_)
+            | SkillError::ApprovalRejected(_) => 1,
             SkillError::PackageLoad(_)
             | SkillError::ManifestParse(_)
             | SkillError::TypeCheck(_)
             | SkillError::Validation(_)
             | SkillError::Usage(_)
             | SkillError::UnsupportedInMilestone(_)
+            | SkillError::FingerprintMismatch(_)
+            | SkillError::StateError(_)
             | SkillError::Io(_) => 4,
         }
     }
@@ -79,6 +95,10 @@ impl SkillError {
             SkillError::UnsupportedInMilestone(_) => "unsupported_in_milestone",
             SkillError::CommitRolledBack(_) => "commit_rolled_back",
             SkillError::CommitFailed(_) => "commit_failed",
+            SkillError::FingerprintMismatch(_) => "fingerprint_mismatch",
+            SkillError::StateError(_) => "state_error",
+            SkillError::LockContention(_) => "lock_contention",
+            SkillError::ApprovalRejected(_) => "approval_rejected",
         }
     }
 }

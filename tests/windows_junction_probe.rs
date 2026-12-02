@@ -110,6 +110,7 @@ workflow:
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     );
 

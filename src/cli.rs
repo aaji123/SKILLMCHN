@@ -1,11 +1,14 @@
 use crate::capability::HostPolicy;
-use crate::engine::{run_with_receipt, RunOptions};
+use crate::engine::{cancel_run, resume_run, run_package, ResumeOptions, RunOptions, RunOutcome};
 use crate::error::{ErrorReport, SkillError};
+use crate::handoff::HandoffResponse;
 use crate::package::{load_skill_package, SkillKind, SkillPackage};
+use crate::state::{inspect_run_status, resolve_state_root_path};
 use crate::types::{json_to_value, Type, Value};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -37,7 +40,7 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Execute a skill workflow inside granted filesystem capabilities (Milestone 2: op & assert)
+    /// Execute a skill workflow inside granted filesystem capabilities
     Run {
         /// Path to the skill package directory
         skill_dir: PathBuf,
@@ -53,6 +56,45 @@ pub enum Command {
         /// Grant write access to an existing directory (repeatable)
         #[arg(long = "allow-write", value_name = "DIR")]
         allow_write: Vec<PathBuf>,
+        /// Directory for durable execution state (defaults to ./.skillmchn)
+        #[arg(long = "state-dir", value_name = "DIR")]
+        state_dir: Option<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Resume an interrupted or paused (`WAITING_FOR_AGENT` / `WAITING_FOR_APPROVAL`) run
+    Resume {
+        /// Run ID to resume
+        run_id: String,
+        /// Path to HandoffResponse JSON file, or '-' for stdin
+        #[arg(long = "response", value_name = "FILE|-")]
+        response: Option<PathBuf>,
+        /// Directory containing durable execution state (defaults to ./.skillmchn)
+        #[arg(long = "state-dir", value_name = "DIR")]
+        state_dir: Option<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect persisted run status, step progress, and lock state (strictly read-only)
+    Status {
+        /// Run ID to inspect
+        run_id: String,
+        /// Directory containing durable execution state (defaults to ./.skillmchn)
+        #[arg(long = "state-dir", value_name = "DIR")]
+        state_dir: Option<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Cancel a paused or interrupted run and roll back uncommitted staged outputs
+    Cancel {
+        /// Run ID to cancel
+        run_id: String,
+        /// Directory containing durable execution state (defaults to ./.skillmchn)
+        #[arg(long = "state-dir", value_name = "DIR")]
+        state_dir: Option<PathBuf>,
         /// Emit structured JSON output
         #[arg(long)]
         json: bool,
@@ -213,6 +255,7 @@ pub fn run_cli(cli: Cli) -> i32 {
             input_file,
             allow_read,
             allow_write,
+            state_dir,
             json,
         } => {
             let path_str = skill_dir.display().to_string();
@@ -235,36 +278,199 @@ pub fn run_cli(cli: Cli) -> i32 {
                     allowed_write: allow_write,
                 },
                 cwd,
+                state_dir,
             };
-            match run_with_receipt(&pkg, &opts) {
-                Ok((receipt, None)) => {
+            handle_run_outcome(run_package(&pkg, &opts), Some(&path_str), json)
+        }
+        Command::Resume {
+            run_id,
+            response,
+            state_dir,
+            json,
+        } => {
+            let cwd = match std::env::current_dir() {
+                Ok(d) => d,
+                Err(e) => return print_error(&SkillError::Io(e), Some(&run_id), json),
+            };
+            let state_root = resolve_state_root_path(state_dir.as_deref(), &cwd);
+            let parsed_resp = match response {
+                Some(ref resp_path) => match read_handoff_response(resp_path) {
+                    Ok(r) => Some(r),
+                    Err(err) => return print_error(&err, Some(&run_id), json),
+                },
+                None => None,
+            };
+            let opts = ResumeOptions {
+                run_id: run_id.clone(),
+                state_dir: state_root,
+                response: parsed_resp,
+                ..Default::default()
+            };
+            handle_run_outcome(resume_run(&opts), Some(&run_id), json)
+        }
+        Command::Status {
+            run_id,
+            state_dir,
+            json,
+        } => {
+            let cwd = match std::env::current_dir() {
+                Ok(d) => d,
+                Err(e) => return print_error(&SkillError::Io(e), Some(&run_id), json),
+            };
+            let state_root = resolve_state_root_path(state_dir.as_deref(), &cwd);
+            match inspect_run_status(&state_root, &run_id) {
+                Ok(report) => {
                     if json {
-                        println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
                     } else {
                         println!(
-                            "COMPLETED {} ({} steps, {} files written, {} ms)",
-                            receipt.runtime_observed.skill.name,
-                            receipt.runtime_observed.steps.len(),
-                            receipt.runtime_observed.files_written.len(),
-                            receipt.runtime_observed.duration_ms
+                            "Run: {} | Status: {} | Skill: {} | Next step idx: {}",
+                            report.run_id,
+                            report.status.as_str(),
+                            report.skill_name,
+                            report.next_step_index
                         );
-                        for st in &receipt.runtime_observed.steps {
-                            println!("  - {} [{}]: {}", st.id, st.kind, st.status);
+                        println!(
+                            "  Completed: {:?} | Skipped: {:?} | Staged: {} | Lock present: {}",
+                            report.completed_steps,
+                            report.skipped_steps,
+                            report.staged_files_count,
+                            report.lock_present
+                        );
+                        if let Some(ref step) = report.pending_step_id {
+                            println!(
+                                "  Pending {}: {}",
+                                report.pending_handoff_kind.unwrap_or("handoff"),
+                                step
+                            );
                         }
                     }
                     0
                 }
-                Ok((receipt, Some(err))) => {
-                    if json && err.exit_code() == 1 {
-                        println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
-                        1
-                    } else {
-                        print_error(&err, Some(&path_str), json)
-                    }
-                }
-                Err(err) => print_error(&err, Some(&path_str), json),
+                Err(err) => print_error(&err, Some(&run_id), json),
             }
         }
+        Command::Cancel {
+            run_id,
+            state_dir,
+            json,
+        } => {
+            let cwd = match std::env::current_dir() {
+                Ok(d) => d,
+                Err(e) => return print_error(&SkillError::Io(e), Some(&run_id), json),
+            };
+            let state_root = resolve_state_root_path(state_dir.as_deref(), &cwd);
+            match cancel_run(&state_root, &run_id) {
+                Ok(receipt) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+                    } else {
+                        println!(
+                            "CANCELLED {} (rolled_back={})",
+                            receipt.run_id, receipt.runtime_observed.staging.rolled_back
+                        );
+                    }
+                    6
+                }
+                Err(err) => print_error(&err, Some(&run_id), json),
+            }
+        }
+    }
+}
+
+fn read_handoff_response(path: &PathBuf) -> Result<HandoffResponse, SkillError> {
+    const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+    let bytes = if path.as_os_str() == "-" {
+        let mut buf = Vec::new();
+        std::io::stdin()
+            .take((MAX_RESPONSE_BYTES + 1) as u64)
+            .read_to_end(&mut buf)
+            .map_err(|e| SkillError::Usage(format!("failed reading --response stdin: {e}")))?;
+        if buf.len() > MAX_RESPONSE_BYTES {
+            return Err(SkillError::Usage(
+                "--response stdin exceeds 1 MiB size limit".into(),
+            ));
+        }
+        buf
+    } else {
+        let meta = std::fs::metadata(path).map_err(|e| {
+            SkillError::Usage(format!("failed reading --response {}: {e}", path.display()))
+        })?;
+        if meta.len() > MAX_RESPONSE_BYTES as u64 {
+            return Err(SkillError::Usage(format!(
+                "--response {} exceeds 1 MiB size limit",
+                path.display()
+            )));
+        }
+        std::fs::read(path).map_err(|e| {
+            SkillError::Usage(format!("failed reading --response {}: {e}", path.display()))
+        })?
+    };
+
+    serde_json::from_slice(&bytes)
+        .map_err(|e| SkillError::Usage(format!("invalid HandoffResponse JSON: {e}")))
+}
+
+fn handle_run_outcome(res: Result<RunOutcome, SkillError>, path: Option<&str>, json: bool) -> i32 {
+    match res {
+        Ok(RunOutcome::Completed(receipt)) => {
+            if json {
+                println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+            } else {
+                println!(
+                    "COMPLETED {} ({} steps, {} files written, {} ms, run_id={})",
+                    receipt.runtime_observed.skill.name,
+                    receipt.runtime_observed.steps.len(),
+                    receipt.runtime_observed.files_written.len(),
+                    receipt.runtime_observed.duration_ms,
+                    receipt.run_id
+                );
+                for st in &receipt.runtime_observed.steps {
+                    let memo = if st.memo_hit { " [memo_hit]" } else { "" };
+                    println!("  - {} [{}]: {}{}", st.id, st.kind, st.status, memo);
+                }
+            }
+            0
+        }
+        Ok(RunOutcome::Failed { receipt, error }) => {
+            if json && error.exit_code() == 1 {
+                println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+                1
+            } else {
+                print_error(&error, path, json)
+            }
+        }
+        Ok(RunOutcome::PausedForAgent(req)) => {
+            if json {
+                println!("{}", serde_json::to_string_pretty(&req).unwrap());
+            } else {
+                println!(
+                    "PAUSED_FOR_AGENT {} at step {:?} (run_id={}); resume with: skillmchn resume {} --response <file>",
+                    req.skill_name, req.step_id, req.run_id, req.run_id
+                );
+            }
+            2
+        }
+        Ok(RunOutcome::PausedForApproval(req)) => {
+            if json {
+                println!("{}", serde_json::to_string_pretty(&req).unwrap());
+            } else {
+                println!(
+                    "PAUSED_FOR_APPROVAL {} at step {:?} (run_id={}); resume with: skillmchn resume {} --response <file>",
+                    req.skill_name, req.step_id, req.run_id, req.run_id
+                );
+            }
+            3
+        }
+        Ok(RunOutcome::Cancelled(receipt)) => {
+            if json {
+                println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+            } else {
+                println!("CANCELLED {}", receipt.run_id);
+            }
+            6
+        }
+        Err(err) => print_error(&err, path, json),
     }
 }
 

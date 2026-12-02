@@ -6,6 +6,10 @@ use std::collections::BTreeMap;
 
 pub const RECEIPT_SCHEMA_V1: &str = "skillmchn/receipt/v1";
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct StepTrace {
     pub id: String,
@@ -14,6 +18,8 @@ pub struct StepTrace {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub items: Option<usize>,
     pub duration_ms: u64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub memo_hit: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -41,6 +47,7 @@ pub struct PolicyEnforcement {
     pub create_only_writes: &'static str,
     pub preconditions: &'static str,
     pub postconditions: &'static str,
+    pub response_schema_validation: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

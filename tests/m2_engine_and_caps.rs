@@ -72,6 +72,7 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap();
@@ -110,6 +111,8 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
         "include_hashes=false",
         "--allow-read",
         data.to_str().unwrap(),
+        "--state-dir",
+        tmp.path().join("state").to_str().unwrap(),
         "--json",
     ])
     .unwrap();
@@ -134,6 +137,8 @@ fn enforces_capability_intersection_and_denies_missing_or_narrowed_access() {
         repo_example("dir-inventory").to_str().unwrap(),
         "--input",
         &format!("directory={}", allowed_sub.display()),
+        "--state-dir",
+        tmp.path().join("state_denied").to_str().unwrap(),
         "--json",
     ])
     .unwrap();
@@ -191,6 +196,7 @@ workflow:
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -246,6 +252,7 @@ workflow:
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -296,6 +303,7 @@ workflow:
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -319,6 +327,7 @@ workflow:
                 allowed_write: vec![],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();
@@ -344,6 +353,7 @@ workflow:
                 allowed_write: vec![img_dir],
             },
             cwd: tmp.path().to_path_buf(),
+            state_dir: None,
         },
     )
     .unwrap_err();

@@ -3,13 +3,13 @@ use crate::ir::{lower_and_validate, WorkflowIr};
 use crate::manifest::{parse_skill_md_frontmatter, parse_workflow_manifest, MAX_MANIFEST_BYTES};
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SkillKind {
     Knowledge,
