@@ -1,4 +1,6 @@
-# SKILLVM — Feasibility Boundaries & Impossibility Ledger (`IMPOSSIBLE.md`)
+# SKILLMCHN (formerly SKILLVM) — Feasibility Boundaries & Impossibility Ledger (`IMPOSSIBLE.md`)
+
+> **Rename Note:** Pre-1.0 project renamed from `SKILLVM` to **SKILLMCHN** ("skill machine") on `2026-12-02` to avoid confusion with SJTU-IPADS's academic *SkVM* paper and better reflect its structured workflow runtime role. Historical scratch experiment names (`skillvm_audit_experiments`) are preserved verbatim below.
 
 > **Audit Environment:** `rustc 1.99.1`, `cargo 1.99.1`, `Microsoft Windows NT 10.0.26200.0`  
 > **Experiment Crate (isolated scratch):** `cap-std v3.4.6`, `cap-tempfile v3.4.6`, `serde-saphyr v2.2.0` (`granit-parser v2.2.0`), `serde v1.0.229`, `serde_json v1.0.154`, `sha2 v0.10.9`
@@ -116,7 +118,7 @@ This ledger separates **genuinely impossible** systems guarantees from **deferre
 
 Every item below was exposed by code review and experiments and has been resolved in the revised `ARCHITECTURE.md` / `SPECIFICATION.md` / `ROADMAP.md`:
 
-1. **`cap-std` blocks NTFS Alternate Data Streams? NO!** (`exp1_2::test_windows_device_names_and_ads`): `cap-std v3.4.6` blocked `CON`, `NUL`, `NUL.txt`, `COM1` (`os error 2`), **but ALLOWED `dir.create("allowed.txt:hidden_stream")`, `dir.create("file. ")`, and `dir.create("file.")` (`ok=true`)**. *Resolution (M1 implemented & tested):* `src/path_norm.rs` rejects `:`, `\`, trailing spaces/dots, NUL bytes, Win32 device names, and reserved runtime dirs before any `cap-std` call.
+1. **`cap-std` blocks NTFS Alternate Data Streams? NO!** (`exp1_2::test_windows_device_names_and_ads`): `cap-std v3.4.6` blocked `CON`, `NUL`, `NUL.txt`, `COM1` (`os error 2`), **but ALLOWED `dir.create("allowed.txt:hidden_stream")`, `dir.create("file. ")`, and `dir.create("file.")` (`ok=true`)**. *Resolution (M1 implemented & tested):* `src/path_norm.rs` rejects `:`, `\`, trailing spaces/dots, NUL bytes, Win32 device names, and reserved runtime dirs (`.skillmchn-stage`, `.skillmchn`) before any `cap-std` call.
 2. **Opening non-existent write dirs or file paths as `cap_std::fs::Dir` fails at `READY`** (`exp1_2::test_nonexistent_dir_and_file_root`): `Dir::open_ambient_dir` failed with `os error 2` (`NotFound`) on `./assets/optimized` and `os error 267` (`NotADirectory`) on `./notes.txt`. *Resolution (spec updated for M2):* Host `--allow-read`/`--allow-write` grants open existing parent directories as `cap_std::fs::Dir`; manifest paths resolve inside them and missing subdirs are created only at `COMMITTING`.
 3. **Staging inside a child of a read root pollutes `fs.glob`!** (`exp3::test_glob_pollution_if_staging_inside_read_root`): Putting staging inside `./assets/optimized/` caused a walk over `./assets` to discover staged artifacts. *Resolution (M1 path_norm + M2/M3 ops):* Exclude `.skillvm-stage` and `.skillvm` unconditionally in `path_norm.rs` and `fs.glob`.
 4. **Agents cannot inspect staged outputs during `WAITING_FOR_AGENT` if staging is hidden/inaccessible!** *Resolution (spec updated for M4):* `HandoffRequest` includes `staged_preview_paths` and `resume` verifies staged SHA-256 digests.

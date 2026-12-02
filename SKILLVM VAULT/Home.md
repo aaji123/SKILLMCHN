@@ -1,16 +1,16 @@
 ---
-title: SKILLVM Knowledge Base
-tags: [skillvm, index]
+title: SKILLMCHN Knowledge Base
+tags: [skillmchn, index]
 status: active
 ---
 
-# SKILLVM Vault
+# SKILLMCHN Vault
 
-> **Let agents reason. Let the runtime execute. Verify what happened.**
+> **Pronounced:** *"skill machine"* — **Let agents reason. Let the runtime execute. Verify what happened.**
 
-This Obsidian vault is the living engineering knowledge base for **SKILLVM** (`0.1.0`), tracking architecture, ADRs, implementation details, security boundaries, empirical experiments, and milestone verification.
+This Obsidian vault is the living engineering knowledge base for **SKILLMCHN** (renamed pre-1.0 from `SKILLVM` on `2026-12-02`), tracking architecture, ADRs, niche research, implementation details, security boundaries, empirical experiments, and milestone verification.
 
-- **Current Stage:** Milestone 2 Complete (`run` for `op`/`assert`, `cap-std` capability enforcement, `fs.*` read ops, GitHub sync)
+- **Current Stage:** Milestones 1 & 2 Complete; Pre-Milestone 3 Rename & Niche Research Complete (`skillmchn` CLI, `cap-std` confinement, `fs.*` read ops, GitHub sync)
 - **Root Documents:** `../README.md` | `../ARCHITECTURE.md` | `../SPECIFICATION.md` | `../ROADMAP.md` | `../RESEARCH.md` | `../PRE_IMPLEMENTATION_AUDIT.md` | `../IMPOSSIBLE.md`
 
 ---
@@ -27,10 +27,11 @@ This Obsidian vault is the living engineering knowledge base for **SKILLVM** (`0
 - [[Filesystem Staging & Rollback]]
 
 ## 3. Architectural Decision Records (ADRs)
-- [[ADR-001 Single-File skillvm.yaml]]
+- [[ADR-001 Single-File skillmchn.yaml]]
 - [[ADR-002 Single Crate & Dependencies]]
 - [[ADR-003 Defer overwrite-true to 0.2]]
 - [[ADR-004 Strict Path Normalization & Flow-Safe when]]
+- [[ADR-005 Rename SKILLVM to SKILLMCHN]]
 
 ## 4. Implementation & Automation
 - [[Module Reference (Milestone 1)]]
@@ -39,7 +40,11 @@ This Obsidian vault is the living engineering knowledge base for **SKILLVM** (`0
 - [[Development Automation & Scripts]]
 - [[Milestone Progress & Test Results]]
 
-## 5. Research, Experiments & Boundaries
+## 5. Research, Market Landscape & Boundaries
+- [[Agent Execution Niche & Market Analysis]]
+- [[SkVM (SOSP 2026) Comparison]]
+- [[Adjacent Runtimes (AX, Temporal, OpenAI, Sandboxes)]]
+- [[Open Architectural Questions]]
 - [[Pre-Implementation Experiments]]
 - [[Known Limitations & Impossible Boundaries]]
 - [[Future Roadmap & Deferred Features]]

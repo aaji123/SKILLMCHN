@@ -6,13 +6,13 @@ status: partial-m1
 
 # Security Model & Threat Analysis
 
-> **Implementation Status:** `path_norm.rs`, `package.rs`, `manifest.rs` YAML DoS budgets, static capability/policy validation (M1), **and** runtime `CapabilityManager` intersection grants, `fs.glob` `.skillvm-stage`/`.skillvm` exclusion, and native Windows NTFS junction blocking (`cap-std v3.4.6`) (M2) are **implemented and tested**. Staging writes (`M3`) and `resume.lock` handoffs (`M4`) remain scheduled next.
+> **Implementation Status:** `path_norm.rs`, `package.rs`, `manifest.rs` YAML DoS budgets, static capability/policy validation (M1), **and** runtime `CapabilityManager` intersection grants, `fs.glob` `.skillmchn-stage`/`.skillmchn` exclusion, and native Windows NTFS junction blocking (`cap-std v3.4.6`) (M2) are **implemented and tested**. Staging writes (`M3`) and `resume.lock` handoffs (`M4`) remain scheduled next.
 
 ## Three-Layer Enforcement
-1. **Manifest (`skillvm.yaml`):** Declares `filesystem.read` and `filesystem.write` paths/subpaths (referencing only literals, `path_join`, and `input.<name>`). `overwrite`, `network`, and `shell` must be `false` in `0.1.0`.
+1. **Manifest (`skillmchn.yaml`):** Declares `filesystem.read` and `filesystem.write` paths/subpaths (referencing only literals, `path_join`, and `input.<name>`). `overwrite`, `network`, and `shell` must be `false` in `0.1.0`.
 2. **Host Grant (CLI / API, M2):** Caller grants existing parent directories (`--allow-read <dir>`, `--allow-write <dir>`). Declared manifest paths must resolve strictly inside a granted parent.
 3. **Runtime Enforcement (`path_norm.rs` + `cap-std`):**
-   - `path_norm.rs` runs **before** `cap-std` and rejects empty strings, NUL bytes, `\`, `:` (blocks drive letters & **NTFS Alternate Data Streams**), leading `/`, `..`, trailing `.` or ` ` on any component, Win32 reserved devices (`CON`, `PRN`, `AUX`, `NUL`, `COM0`..`COM9`, `LPT0`..`LPT9`), and `.skillvm-stage` / `.skillvm`.
+   - `path_norm.rs` runs **before** `cap-std` and rejects empty strings, NUL bytes, `\`, `:` (blocks drive letters & **NTFS Alternate Data Streams**), leading `/`, `..`, trailing `.` or ` ` on any component, Win32 reserved devices (`CON`, `PRN`, `AUX`, `NUL`, `COM0`..`COM9`, `LPT0`..`LPT9`), and `.skillmchn-stage` / `.skillmchn`.
    - Why `path_norm.rs` is mandatory: [[Pre-Implementation Experiments]] (`exp1_2`) proved `cap-std v3.4.6` blocked `CON`/`NUL`/`COM1` and `../`, **but allowed** `allowed.txt:hidden_stream` (ADS), `file. `, and `file.`.
 
 ## Threat & Mitigation Summary

@@ -16,9 +16,9 @@ status: planned-m2-m4
   - Error / limit / contract failure -> `ROLLED_BACK` (CLI exits `1`)
   - All steps & `postconditions` pass -> `COMMITTING` -> `COMPLETED` (CLI exits `0`)
 - From `WAITING_FOR_*`:
-  - `skillvm resume` with valid response -> `RUNNING`
+  - `skillmchn resume` with valid response -> `RUNNING`
   - `approval: false` -> `ROLLED_BACK` (CLI exits `1`)
-  - `skillvm cancel` -> `CANCELLED` (CLI exits `6`)
+  - `skillmchn cancel` -> `CANCELLED` (CLI exits `6`)
 - Validation / schema / fingerprint errors -> `FAILED` (CLI exits `4`); capability errors -> `FAILED` (CLI exits `5`).
 
 ## Post-Audit Handoff Hardening

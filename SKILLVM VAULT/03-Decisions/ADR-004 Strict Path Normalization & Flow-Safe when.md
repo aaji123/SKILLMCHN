@@ -13,7 +13,7 @@ Two empirical findings from [[Pre-Implementation Experiments]]:
 3. `exp4::test_untagged_ref_vs_literal_object_ambiguity` proved `#[serde(untagged)]` silently drops sibling keys on maps containing `ref`.
 
 ## Decision
-1. Implement `path_norm.rs` to reject `:`, `\`, `..`, NUL bytes, trailing `.`/` `, Win32 reserved device names, and `.skillvm-stage`/`.skillvm` *before* any `cap-std` call.
+1. Implement `path_norm.rs` to reject `:`, `\`, `..`, NUL bytes, trailing `.`/` `, Win32 reserved device names, and `.skillmchn-stage`/`.skillmchn` *before* any `cap-std` call.
 2. Add `{ step_ran: "<step_id>" }` to the closed `Expr` AST and reject any reference to a `when`-guarded step `A`'s outputs from `outputs`, `postconditions`, or a downstream step `B` unless `B`'s `when` requires `{ step_ran: "A" }`.
 3. Implement strict custom `ValueSource` parsing rejecting mixed sibling keys on `{ ref }` / `{ path_join }` / `{ literal }`.
 

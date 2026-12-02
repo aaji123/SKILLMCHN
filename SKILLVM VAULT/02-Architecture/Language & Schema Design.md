@@ -4,7 +4,7 @@ tags: [specification, schema, yaml]
 status: implemented-m1-parser
 ---
 
-# Language & Schema Design (`skillvm/v1`)
+# Language & Schema Design (`skillmchn/v1`)
 
 > **Implementation Status:** Static parsing, type checking, reference resolution, and `when`-skip flow safety are implemented in Milestone 1 (`manifest.rs`, `types.rs`, `expr.rs`, `ops_schema.rs`, `ir.rs`). Runtime evaluation is scheduled for Milestones 2–4.
 

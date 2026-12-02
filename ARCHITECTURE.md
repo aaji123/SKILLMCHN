@@ -1,14 +1,14 @@
-# SKILLVM — System Architecture (v0.1.0)
+# SKILLMCHN — System Architecture (v0.1.0)
 
 > **Status:** Revised Pre-Implementation Architecture (Post-Audit)  
-> **Primary Language:** Rust (single crate `skillvm` for 0.1.0)  
-> **Target:** SKILLVM 0.1.0 (Milestone 1 implemented; Milestones 2–5 staged)
+> **Primary Language:** Rust (single crate `skillmchn` for 0.1.0)  
+> **Target:** SKILLMCHN 0.1.0 (Milestone 1 implemented; Milestones 2–5 staged)
 
 ---
 
 ## 1. Architecture Overview
 
-SKILLVM is a zero-daemon, synchronous local runtime that interprets statically validated `skillvm/v1` workflows inside capability-confined filesystem boundaries, stages all mutations before committing, and persists resumable state across agent reasoning handoffs.
+SKILLMCHN is a zero-daemon, synchronous local runtime that interprets statically validated `skillmchn/v1` workflows inside capability-confined filesystem boundaries, stages all mutations before committing, and persists resumable state across agent reasoning handoffs.
 
 ```text
 +-------------------------------------------------------------------+
@@ -19,7 +19,7 @@ SKILLVM is a zero-daemon, synchronous local runtime that interprets statically v
              CLI JSON / Exit Codes (0..6) or Rust Library API
                                   |
 +---------------------------------v---------------------------------+
-|                          SKILLVM Runtime                          |
+|                          SKILLMCHN Runtime                          |
 |                                                                   |
 |  +--------------+   +---------------+   +----------------------+  |
 |  | Package      |-->| Manifest      |-->| Type Checker &       |  |
@@ -42,9 +42,9 @@ SKILLVM is a zero-daemon, synchronous local runtime that interprets statically v
 +---------+------------------------+----------------------+---------+
           |                        |                      |
    +------v------------------------v------+        +------v-------+
-   | Host Filesystem (Granted Roots Only) |        | .skillvm/    |
+   | Host Filesystem (Granted Roots Only) |        | .skillmchn/    |
    |  - Read-only handles                 |        | runs/<id>/   |
-   |  - Same-volume .skillvm-stage/<id>/  |        | state.json   |
+   |  - Same-volume .skillmchn-stage/<id>/  |        | state.json   |
    +--------------------------------------+        | receipt.json |
                                                    +--------------+
 ```
@@ -53,10 +53,10 @@ SKILLVM is a zero-daemon, synchronous local runtime that interprets statically v
 
 ## 2. Crate & Module Structure (0.1.0)
 
-SKILLVM 0.1.0 starts as a **single Cargo crate** (`skillvm` with `src/lib.rs` and `src/main.rs`) to avoid premature cross-crate trait boilerplate while interfaces settle:
+SKILLMCHN 0.1.0 starts as a **single Cargo crate** (`skillmchn` with `src/lib.rs` and `src/main.rs`) to avoid premature cross-crate trait boilerplate while interfaces settle:
 
 ```text
-skillvm/
+skillmchn/
 ├── Cargo.toml
 ├── rustfmt.toml
 ├── .cargo/config.toml
@@ -79,14 +79,14 @@ skillvm/
 │   ├── staging.rs           # [M3] Same-volume StagingManager + WAL-before-move (create-only in 0.1.0)
 │   ├── engine.rs            # [M2-M4] Sequential loop, bounded for_each, limits, handoffs
 │   ├── state.rs             # [M4] RunState, resume.lock, canonical roots, staged SHA-256 checks
-│   └── receipt.rs           # [M3] ExecutionReceipt (skillvm/receipt/v1) & Handoff envelopes
+│   └── receipt.rs           # [M3] ExecutionReceipt (skillmchn/receipt/v1) & Handoff envelopes
 └── tests/                   # [M1+] package_validation, manifest_and_ir, security_regressions
 ```
 
 **Crate Split Policy:**
 - Do **not** split into separate crates during 0.1.0.
-- Extract `skillvm-mcp` only in **0.2** when implementing the MCP Tasks/Elicitation/Sampling server.
-- Extract `skillvm-wasm` only in **0.3** when adding the Wasmtime/WASI extension backend.
+- Extract `skillmchn-mcp` only in **0.2** when implementing the MCP Tasks/Elicitation/Sampling server.
+- Extract `skillmchn-wasm` only in **0.3** when adding the Wasmtime/WASI extension backend.
 
 ---
 
@@ -99,8 +99,8 @@ The following Rust types define the conceptual boundaries between modules:
 ```rust
 pub enum SkillKind {
     Knowledge,   // SKILL.md only
-    Executable,  // SKILL.md + skillvm.yaml, no agent/approval steps
-    Hybrid,      // SKILL.md + skillvm.yaml with >=1 agent or approval step
+    Executable,  // SKILL.md + skillmchn.yaml, no agent/approval steps
+    Hybrid,      // SKILL.md + skillmchn.yaml with >=1 agent or approval step
 }
 
 pub struct SkillMetadata {
@@ -115,7 +115,7 @@ pub struct SkillPackage {
     pub root: PathBuf,
     pub kind: SkillKind,
     pub metadata: SkillMetadata,
-    pub fingerprint: String,           // "sha256:<hex>" over canonical SKILL.md + skillvm.yaml + assets
+    pub fingerprint: String,           // "sha256:<hex>" over canonical SKILL.md + skillmchn.yaml + assets
     pub workflow: Option<WorkflowIr>,
 }
 ```
@@ -192,7 +192,7 @@ All `Expr` nodes are statically type-checked against input/step schemas before e
 
 ```rust
 pub struct WorkflowIr {
-    pub schema: String, // Must equal "skillvm/v1"
+    pub schema: String, // Must equal "skillmchn/v1"
     pub version: Option<String>,
     pub inputs: BTreeMap<String, InputSpec>,
     pub outputs: BTreeMap<String, OutputSpec>,
@@ -295,7 +295,7 @@ COMPLETED
 
 | From State | Event | To State | Side Effect |
 |---|---|---|---|
-| `CREATED` | Load package & inputs | `VALIDATING` | Compute skill fingerprint; parse `SKILL.md` + `skillvm.yaml` |
+| `CREATED` | Load package & inputs | `VALIDATING` | Compute skill fingerprint; parse `SKILL.md` + `skillmchn.yaml` |
 | `VALIDATING` | Validation or capability check fails | `FAILED` | Emit receipt; exit `4` (validation) or `5` (capability) |
 | `VALIDATING` | All static checks, preconditions & capability grants pass | `READY` | Open `cap-std` handles; create staging dir; persist `state.json` |
 | `READY` | Start step cursor `0` | `RUNNING` | Begin executing steps |
@@ -318,9 +318,9 @@ COMPLETED
 
 ### 5.1 Three-Layer Capability Enforcement
 
-1. **Layer 1 — Skill Manifest (`skillvm.yaml`):** Declares required `filesystem.read`, `filesystem.write`, and `overwrite` permissions. `overwrite`, `network`, and `shell` must all be `false` in `0.1.0`.
+1. **Layer 1 — Skill Manifest (`skillmchn.yaml`):** Declares required `filesystem.read`, `filesystem.write`, and `overwrite` permissions. `overwrite`, `network`, and `shell` must all be `false` in `0.1.0`.
 2. **Layer 2 — Host Policy (CLI / Library Caller):** The caller explicitly grants existing host parent directories (`--allow-read <dir>`, `--allow-write <dir>`). Manifest paths may name files (`./notes.txt`) or not-yet-existing subdirectories (`./assets/optimized`) provided they resolve strictly inside a granted existing host directory.
-3. **Layer 3 — Runtime Enforcement (`path_norm` + `cap-std`):** Before any `cap-std` operation, SKILLVM's strict path normalizer (`src/path_norm.rs`) rejects `:`, `\`, `..`, NUL bytes, trailing `.` / ` `, Win32 reserved device names, and reserved `.skillvm-stage` / `.skillvm` directories. Resolved existing host roots are opened as `cap_std::fs::Dir` handles before `READY`. **Step outputs can never expand capabilities dynamically.**
+3. **Layer 3 — Runtime Enforcement (`path_norm` + `cap-std`):** Before any `cap-std` operation, SKILLMCHN's strict path normalizer (`src/path_norm.rs`) rejects `:`, `\`, `..`, NUL bytes, trailing `.` / ` `, Win32 reserved device names, and reserved `.skillmchn-stage` / `.skillmchn` directories. Resolved existing host roots are opened as `cap_std::fs::Dir` handles before `READY`. **Step outputs can never expand capabilities dynamically.**
 
 ### 5.2 Threat Matrix & Mitigations
 
@@ -343,11 +343,11 @@ COMPLETED
 
 ## 6. Staged Writes & Rollback Design
 
-SKILLVM 0.1.0 implements **Same-Volume Staged Writes with Create-Only Commit & Clean Pre-Commit Rollback** (`overwrite: false` enforced in 0.1.0; `overwrite: true` with backup-restore is deferred to `0.2.0` due to Windows external-handle locking realities).
+SKILLMCHN 0.1.0 implements **Same-Volume Staged Writes with Create-Only Commit & Clean Pre-Commit Rollback** (`overwrite: false` enforced in 0.1.0; `overwrite: true` with backup-restore is deferred to `0.2.0` due to Windows external-handle locking realities).
 
-1. **Same-Volume Staging Root:** When write capabilities are granted to existing host directory `W`, `StagingManager` creates a run-scoped staging directory `.skillvm-stage/<run_id>/` directly inside `W` using `cap-tempfile` anchored to `W`'s `cap_std::fs::Dir` handle. `fs.glob` and normal read ops unconditionally exclude `.skillvm-stage` and `.skillvm` so staged artifacts never pollute discovery.
-2. **Execution Phase (Zero Target Mutation):** Every write op (`fs.write_text`, `image.optimize`) writes exclusively into `.skillvm-stage/<run_id>/<relative_dest>` and records an entry + SHA-256 digest in `staged_files`. Read operations on paths that have already been staged read from the staged copy first (read-your-own-writes).
-3. **Pre-Commit Verification:** `postconditions` run against the staged workspace before a single target file is altered. If any op, `assert`, `agent` rejection, or `postcondition` fails, `StagingManager` deletes `.skillvm-stage/<run_id>/` and transitions to `ROLLED_BACK`. Target files remain 100% untouched.
+1. **Same-Volume Staging Root:** When write capabilities are granted to existing host directory `W`, `StagingManager` creates a run-scoped staging directory `.skillmchn-stage/<run_id>/` directly inside `W` using `cap-tempfile` anchored to `W`'s `cap_std::fs::Dir` handle. `fs.glob` and normal read ops unconditionally exclude `.skillmchn-stage` and `.skillmchn` so staged artifacts never pollute discovery.
+2. **Execution Phase (Zero Target Mutation):** Every write op (`fs.write_text`, `image.optimize`) writes exclusively into `.skillmchn-stage/<run_id>/<relative_dest>` and records an entry + SHA-256 digest in `staged_files`. Read operations on paths that have already been staged read from the staged copy first (read-your-own-writes).
+3. **Pre-Commit Verification:** `postconditions` run against the staged workspace before a single target file is altered. If any op, `assert`, `agent` rejection, or `postcondition` fails, `StagingManager` deletes `.skillmchn-stage/<run_id>/` and transitions to `ROLLED_BACK`. Target files remain 100% untouched.
 4. **WAL-First Create-Only Commit:**
    - First verify target non-existence: if any staged destination already exists in `W`, fail **before** moving any files (`ROLLED_BACK`).
    - Persist `commit_wal.json` + `sync_all()` *before* moving any staged files, then create missing destination subdirectories and move staged files into `W` via `cap-std` rename (wrapped on Windows in a bounded retry/backoff loop for transient `ERROR_SHARING_VIOLATION` / `AccessDenied` locks).
@@ -361,9 +361,9 @@ SKILLVM 0.1.0 implements **Same-Volume Staged Writes with Create-Only Commit & C
 Handoffs are **process-independent**: the runtime does not assume the agent holds an open subprocess or persistent conversation.
 
 ```text
-  Agent / Orchestrator                      SKILLVM CLI & Disk State
+  Agent / Orchestrator                      SKILLMCHN CLI & Disk State
          |                                             |
-         |--- skillvm run ./pkg --input dir=./assets ->|
+         |--- skillmchn run ./pkg --input dir=./assets ->|
          |                                             |-- executes steps 0..k
          |                                             |-- hits `agent` step k+1
          |                                             |-- saves state.json + staging
@@ -371,7 +371,7 @@ Handoffs are **process-independent**: the runtime does not assume the agent hold
          |                                             |
   [Agent reasons, inspects images, forms JSON]         |
          |                                             |
-         |--- skillvm resume run_01 --response r.json >|
+         |--- skillmchn resume run_01 --response r.json >|
          |                                             |-- verifies skill fingerprint
          |                                             |-- validates r.json against schema
          |                                             |-- records under `agent_claimed`
@@ -379,8 +379,8 @@ Handoffs are **process-independent**: the runtime does not assume the agent hold
          |<-- exit code 0 + ExecutionReceipt JSON -----|
 ```
 
-- **State Directory:** Default `.skillvm/runs/<run_id>/` (override via `--state-dir`), containing `state.json`, `pending_handoff.json`, `receipt.json`, and transient `resume.lock`.
-- **Staged Previews:** `HandoffRequest` includes `staged_preview_paths` mapping staged logical outputs to readable on-disk preview paths under `.skillvm-stage/<run_id>/` so agents can visually inspect generated artifacts before committing.
+- **State Directory:** Default `.skillmchn/runs/<run_id>/` (override via `--state-dir`), containing `state.json`, `pending_handoff.json`, `receipt.json`, and transient `resume.lock`.
+- **Staged Previews:** `HandoffRequest` includes `staged_preview_paths` mapping staged logical outputs to readable on-disk preview paths under `.skillmchn-stage/<run_id>/` so agents can visually inspect generated artifacts before committing.
 - **Resumption Safety:** `resume` acquires an exclusive `OpenOptions::create_new` `resume.lock`, verifies `state.status` (`WAITING_FOR_AGENT` or `WAITING_FOR_APPROVAL`), checks `handoff_timeout_sec`, verifies `skill_fingerprint` and every staged file's SHA-256 digest, uses the persisted canonicalized host roots (preventing CWD drift), validates the response against `output_schema`, and records the payload under `agent_claimed`. Internally, `approval` shares the exact same pause/resume state machinery as `agent` with a fixed `{ approved: boolean, comment?: string }` schema while preserving exit code `3`.
 
 ---
@@ -395,6 +395,6 @@ All runtime errors use a structured `thiserror` enum (`SkillError`) mapped deter
 | `Execution`, `ContractFailed`, `LimitExceeded`, `CommitRolledBack`, `ApprovalRejected` | Runtime op failure, assertion/contract failure, timeout/limit, or rolled-back commit | `1` |
 | `PausedForAgent` | Workflow paused at `agent` step; `HandoffRequest` written to stdout | `2` |
 | `PausedForApproval` | Workflow paused at `approval` step; `ApprovalRequest` written to stdout | `3` |
-| `PackageLoad`, `ManifestParse`, `TypeCheck`, `Validation`, `Usage`, `FingerprintMismatch` | Invalid `SKILL.md` / `skillvm.yaml`, bad inputs/response schema, CLI usage, or modified skill on resume | `4` |
+| `PackageLoad`, `ManifestParse`, `TypeCheck`, `Validation`, `Usage`, `FingerprintMismatch` | Invalid `SKILL.md` / `skillmchn.yaml`, bad inputs/response schema, CLI usage, or modified skill on resume | `4` |
 | `CapabilityDenied` | Missing host `--allow-read`/`--allow-write`/`--allow-overwrite` grant or path/symlink outside root | `5` |
-| `Cancelled` | Run cancelled via `skillvm cancel <run_id>` | `6` |
+| `Cancelled` | Run cancelled via `skillmchn cancel <run_id>` | `6` |

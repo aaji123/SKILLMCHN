@@ -1,38 +1,40 @@
-# SKILLVM
+# SKILLMCHN
 
-> **Let agents reason. Let the runtime execute. Verify what happened.**
+> **Pronounced:** *"skill machine"* — **Let agents reason. Let the runtime execute. Verify what happened.**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#license)
 [![Stage](https://img.shields.io/badge/stage-Milestone%202%20Implemented-green.svg)](./ROADMAP.md)
 
-**SKILLVM** is a lightweight, local-first Rust execution runtime for [Agent Skills (`agentskills.io`)](https://agentskills.io). Instead of forcing LLMs to improvise deterministic file operations via ad-hoc shell commands, SKILLVM lets skills declare typed, capability-confined workflows with pre/postconditions, staged writes with rollback, resumable agent reasoning handoffs, and structured execution receipts.
+**SKILLMCHN** is a local-first, zero-daemon Rust runtime for [Agent Skills (`agentskills.io`)](https://agentskills.io), turning typed structured workflows into capability-confined, contract-checked, observable executions.
 
-> **Current Status:** **Milestone 2 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`, bounded `for_each`, `when`/`step_ran`, and GitHub synchronization). Staged writes/rollback (`M3`), resumable `agent`/`approval` handoffs (`M4`), and `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
+> **Current Status:** **Milestones 1 & 2 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`, bounded `for_each`, `when`/`step_ran`, and GitHub synchronization). Staged writes/rollback (`M3`), resumable `agent`/`approval` handoffs (`M4`), and feature-gated `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
+>
+> **Project Rename Note:** Previously named **SKILLVM**; renamed pre-1.0 to **SKILLMCHN** on `2026-12-02` to clarify its role as an execution machine for structured skills and avoid naming collision with SJTU-IPADS's academic *SkVM* paper. The local workspace folder (`D:\Ohjelmointi\SKILLVM`) and Obsidian vault folder (`SKILLVM VAULT`) retain their physical directory names for environment stability. The GitHub repository (`https://github.com/aaji123/SKILLVM.git`) awaits manual rename to `SKILLMCHN` on GitHub.
 
 ---
 
-## What SKILLVM Is (and Is Not)
+## What SKILLMCHN Is (and Is Not)
 
-- **It IS:** A zero-daemon Rust interpreter for typed `skillvm/v1` workflows that upgrades standard `SKILL.md` packages with `cap-std` filesystem confinement, same-volume staged commits/rollback, and transport-agnostic pause/resume for agent decisions.
-- **It is NOT:** Another agent framework, an MCP replacement, a container build system, a built-in LLM wrapper, or a custom bytecode VM.
+- **It IS:** A zero-daemon Rust interpreter for typed `skillmchn/v1` workflows that upgrades standard `SKILL.md` packages with `cap-std` filesystem confinement, same-volume staged commits/rollback (`M3`), and transport-agnostic pause/resume for agent decisions (`M4`).
+- **It is NOT:** Another agent framework, an MCP replacement, a container/microVM cloud sandbox (like E2B/Daytona/Agent Executor), a distributed orchestrator (like Temporal), or a natural-language-to-code compiler (like academic SkVM).
 
 ---
 
 ## How It Extends `agentskills.io`
 
-Existing `SKILL.md` **Knowledge skills** continue working unchanged. **Executable** and **Hybrid** skills simply add one file—`skillvm.yaml`—beside `SKILL.md`:
+Existing `SKILL.md` **Knowledge skills** continue working unchanged. **Executable** and **Hybrid** skills simply add one file—`skillmchn.yaml`—beside `SKILL.md`:
 
 ```text
 image-optimizer/
 ├── SKILL.md          # Single source of truth for name, description & agent instructions
-├── skillvm.yaml      # Typed workflow, capabilities, contracts & agent handoff steps
+├── skillmchn.yaml    # Typed workflow, capabilities, contracts & agent handoff steps
 └── assets/           # Optional static resources
 ```
 
-### Example (`skillvm.yaml` excerpt)
+### Example (`skillmchn.yaml` excerpt)
 
 ```yaml
-schema: skillvm/v1
+schema: skillmchn/v1
 version: "1.0.0"
 
 inputs:
@@ -76,22 +78,22 @@ workflow:
 
 ```powershell
 # Implemented in Milestones 1–2:
-skillvm --version
-skillvm validate ./examples/image-optimizer --json
-skillvm inspect  ./examples/image-optimizer --json
-skillvm run      ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json
+skillmchn --version
+skillmchn validate ./examples/image-optimizer --json
+skillmchn inspect  ./examples/image-optimizer --json
+skillmchn run      ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json
 
 # Planned for Milestones 3–4 (staging/writes & agent handoffs):
-skillvm run ./examples/image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets
-skillvm resume run_01J... --response ./handoff-response.json
+skillmchn run ./examples/image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets
+skillmchn resume run_01J... --response ./handoff-response.json
 ```
 
 ### Development Automation & Git Workflow
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/verify.ps1                   # fmt, clippy -D warnings, tests, release build, CLI smoke & doc audit
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1                   # fmt, clippy -D warnings, tests, release build, CLI smoke & doc/name audit
 powershell -ExecutionPolicy Bypass -File scripts/test-security.ps1            # security & M2 capability/junction regression tests
-powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1               # root docs & Obsidian WikiLink integrity check
+powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1               # root docs, obsolete-name guard & Obsidian WikiLink integrity check
 powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action status       # branch, remote & vault tracking status
 powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action check        # pre-commit secret/artifact guard
 powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action verify-push  # verify origin matches local HEAD
@@ -103,13 +105,13 @@ powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action verify
 
 | Document | Purpose |
 |---|---|
-| [`RESEARCH.md`](./RESEARCH.md) | Concept critique, disagreements with initial draft, standards/crate research (`agentskills.io`, MCP, `cap-std`, `serde-saphyr`, `in-toto`), and answers to the 13 research questions |
+| [`RESEARCH.md`](./RESEARCH.md) | Standards/crate research (`agentskills.io`, MCP, `cap-std`, `serde-saphyr`, `in-toto`) **plus** `2026-12-02` niche analysis (SkVM SOSP '26, Google Agent Executor, Temporal, OpenAI Agents SDK, LangGraph/DBOS/Dagger/WASI/sandboxes, product directions) |
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Single-crate Rust module layout, core data structures, state machine, `cap-std` security model, staging/rollback design, and handoff protocol |
-| [`SPECIFICATION.md`](./SPECIFICATION.md) | Normative `skillvm/v1`, `skillvm/handoff/v1`, and `skillvm/receipt/v1` schemas, built-in ops, CLI exit codes, and complete `hello-checksum` + `image-optimizer` examples |
-| [`ROADMAP.md`](./ROADMAP.md) | Tight `0.1.0` MVP boundary, Milestones M1–M5 with acceptance tests, security test matrix, honest 3-way benchmark plan, and `0.2`/`0.3` roadmap |
+| [`SPECIFICATION.md`](./SPECIFICATION.md) | Normative `skillmchn/v1`, `skillmchn/handoff/v1`, and `skillmchn/receipt/v1` schemas, built-in ops, CLI exit codes, and complete `hello-checksum` + `image-optimizer` examples |
+| [`ROADMAP.md`](./ROADMAP.md) | Tight `0.1.0` MVP boundary, Milestones M1–M5 with acceptance tests, security test matrix, honest 3-way benchmark plan, and clearly separated unapproved research recommendations |
 | [`PRE_IMPLEMENTATION_AUDIT.md`](./PRE_IMPLEMENTATION_AUDIT.md) | Pre-M1 feasibility audit and empirical findings from isolated Rust experiments |
-| [`IMPOSSIBLE.md`](./IMPOSSIBLE.md) | OS/systems impossibilities, deferred boundaries, unverified targets, and resolved spec gaps |
-| [`SKILLVM VAULT/Home.md`](./SKILLVM%20VAULT/Home.md) | Obsidian project knowledge base (architecture, ADRs, experiments, modules, automation, progress) |
+| [`IMPOSSIBLE.md`](./IMPOSSIBLE.md) | OS/systems impossibilities, deferred boundaries, verified/unverified targets, and resolved spec gaps |
+| [`SKILLVM VAULT/Home.md`](./SKILLVM%20VAULT/Home.md) | Obsidian project knowledge base (architecture, ADRs, niche research, experiments, modules, automation, progress) |
 
 ---
 

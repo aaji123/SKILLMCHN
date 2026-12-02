@@ -1,4 +1,6 @@
-# SKILLVM — Pre-Implementation Feasibility & Architecture Audit
+# SKILLMCHN (formerly SKILLVM) — Pre-Implementation Feasibility & Architecture Audit
+
+> **Rename Note:** Pre-1.0 project renamed from `SKILLVM` to **SKILLMCHN** ("skill machine") on `2026-12-02`. Historical pre-implementation experiment names and paths are preserved verbatim below as observed.
 
 > **Audit Date:** 2026-12-02  
 > **Environment:** `rustc 1.99.1`, `cargo 1.99.1`, `Microsoft Windows NT 10.0.26200.0`  

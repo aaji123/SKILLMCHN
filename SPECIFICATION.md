@@ -1,22 +1,22 @@
-# SKILLVM — Language, Package & Protocol Specification (v0.1.0)
+# SKILLMCHN — Language, Package & Protocol Specification (v0.1.0)
 
-> **Schema Versions:** Workflow `skillvm/v1` | Handoff `skillvm/handoff/v1` | Receipt `skillvm/receipt/v1`
+> **Schema Versions:** Workflow `skillmchn/v1` | Handoff `skillmchn/handoff/v1` | Receipt `skillmchn/receipt/v1`
 
 ---
 
 ## 1. Skill Package Format & Agent Skills Compatibility
 
-SKILLVM extends the official **Agent Skills** (`agentskills.io`) directory format without altering or duplicating `SKILL.md`.
+SKILLMCHN extends the official **Agent Skills** (`agentskills.io`) directory format without altering or duplicating `SKILL.md`.
 
 ### 1.1 Directory Layout
 
 ```text
 my-skill/
 ├── SKILL.md          # Required (agentskills.io frontmatter + Markdown instructions)
-├── skillvm.yaml      # Optional: present for Executable and Hybrid skills
+├── skillmchn.yaml      # Optional: present for Executable and Hybrid skills
 ├── assets/           # Optional: static templates, sample files, schemas
 ├── references/       # Optional: on-demand documentation for agent context
-├── scripts/          # Optional: legacy/manual scripts (ignored by SKILLVM 0.1.0 runtime)
+├── scripts/          # Optional: legacy/manual scripts (ignored by SKILLMCHN 0.1.0 runtime)
 └── tests/            # Optional: skill test fixtures
 ```
 
@@ -24,13 +24,13 @@ my-skill/
 
 | Skill Type | Files Present | Runtime Behavior |
 |---|---|---|
-| **Knowledge** | `SKILL.md` only | Validated as an `agentskills.io` skill; `skillvm inspect` reports `kind: knowledge`. Not executable by `skillvm run`. |
-| **Executable** | `SKILL.md` + `skillvm.yaml` (no `agent` or `approval` steps) | Runs deterministically to `COMPLETED` or `ROLLED_BACK` without pausing. |
-| **Hybrid** | `SKILL.md` + `skillvm.yaml` (one or more `agent` / `approval` steps) | Runs deterministic steps in SKILLVM and pauses (`exit 2` or `exit 3`) for agent/human input. |
+| **Knowledge** | `SKILL.md` only | Validated as an `agentskills.io` skill; `skillmchn inspect` reports `kind: knowledge`. Not executable by `skillmchn run`. |
+| **Executable** | `SKILL.md` + `skillmchn.yaml` (no `agent` or `approval` steps) | Runs deterministically to `COMPLETED` or `ROLLED_BACK` without pausing. |
+| **Hybrid** | `SKILL.md` + `skillmchn.yaml` (one or more `agent` / `approval` steps) | Runs deterministic steps in SKILLMCHN and pauses (`exit 2` or `exit 3`) for agent/human input. |
 
 ### 1.3 `SKILL.md` Rules & Single Source of Truth
 
-`SKILL.md` owns skill identity and human metadata (`name`, `description`, `license`, `compatibility`, `metadata`, optional `allowed-tools`). `skillvm.yaml` **must not** redefine `name` or `description`.
+`SKILL.md` owns skill identity and human metadata (`name`, `description`, `license`, `compatibility`, `metadata`, optional `allowed-tools`). `skillmchn.yaml` **must not** redefine `name` or `description`.
 
 - `name`: required, `1..=64` chars, `[a-z0-9-]`, no leading/trailing hyphen, must match the package directory name.
 - `description`: required, `1..=1024` chars.
@@ -40,17 +40,17 @@ my-skill/
 
 Every load computes `sha256:<lowercase-hex>` canonically over:
 1. Normalized UTF-8 bytes (`\r\n` -> `\n`) of `SKILL.md`.
-2. Normalized UTF-8 bytes of `skillvm.yaml` (if present).
+2. Normalized UTF-8 bytes of `skillmchn.yaml` (if present).
 3. Sorted relative paths and raw bytes of all files under `assets/` (if present).
 
 ---
 
-## 2. Workflow Schema (`skillvm/v1`)
+## 2. Workflow Schema (`skillmchn/v1`)
 
 ### 2.1 Top-Level Keys
 
 ```yaml
-schema: skillvm/v1          # Required, must equal "skillvm/v1"
+schema: skillmchn/v1          # Required, must equal "skillmchn/v1"
 version: "1.0.0"            # Optional workflow semver string
 inputs: { ... }             # Optional map of InputSpec
 outputs: { ... }            # Optional map of OutputSpec
@@ -188,15 +188,15 @@ Used in `when`, `preconditions`, `postconditions`, `assert.condition`, and step 
 ### 4.1 Commands (0.1.0)
 
 ```text
-skillvm --version
-skillvm validate <skill_dir> [--json]
-skillvm inspect  <skill_dir> [--json]
-skillvm run      <skill_dir> [--input key=val]... [--input-file path.json]
+skillmchn --version
+skillmchn validate <skill_dir> [--json]
+skillmchn inspect  <skill_dir> [--json]
+skillmchn run      <skill_dir> [--input key=val]... [--input-file path.json]
                  [--allow-read dir]... [--allow-write dir]...
                  [--state-dir dir] [--json]
-skillvm resume   <run_id> --response <file|-> [--state-dir dir] [--json]
-skillvm status   <run_id> [--state-dir dir] [--json]
-skillvm cancel   <run_id> [--state-dir dir] [--json]
+skillmchn resume   <run_id> --response <file|-> [--state-dir dir] [--json]
+skillmchn status   <run_id> [--state-dir dir] [--json]
+skillmchn cancel   <run_id> [--state-dir dir] [--json]
 ```
 
 ### 4.2 Exit Codes
@@ -205,21 +205,21 @@ skillvm cancel   <run_id> [--state-dir dir] [--json]
 |---|---|---|
 | `0` | Completed | `ExecutionReceipt` (`status: "completed"`) |
 | `1` | Failed / Rolled back / Approval rejected | `ExecutionReceipt` (`status: "rolled_back"` or `"failed"`) |
-| `2` | Paused (`WAITING_FOR_AGENT`) | `HandoffRequest` (`skillvm/handoff/v1`) |
-| `3` | Paused (`WAITING_FOR_APPROVAL`) | `ApprovalRequest` (`skillvm/handoff/v1`) |
+| `2` | Paused (`WAITING_FOR_AGENT`) | `HandoffRequest` (`skillmchn/handoff/v1`) |
+| `3` | Paused (`WAITING_FOR_APPROVAL`) | `ApprovalRequest` (`skillmchn/handoff/v1`) |
 | `4` | Validation, schema, fingerprint, or CLI usage error | Structured error JSON |
 | `5` | Capability denied (policy or path escape) | Structured error JSON |
 | `6` | Run cancelled | `ExecutionReceipt` (`status: "cancelled"`) |
 
 ---
 
-## 5. Handoff Protocol Schemas (`skillvm/handoff/v1`)
+## 5. Handoff Protocol Schemas (`skillmchn/handoff/v1`)
 
 ### 5.1 `HandoffRequest` (emitted on exit code `2`)
 
 ```json
 {
-  "schema": "skillvm/handoff/v1",
+  "schema": "skillmchn/handoff/v1",
   "kind": "agent_handoff",
   "run_id": "run_01J...",
   "skill_name": "image-optimizer",
@@ -233,7 +233,7 @@ skillvm cancel   <run_id> [--state-dir dir] [--json]
   "staged_preview_paths": [
     {
       "logical_output": "./assets/optimized/hero.png",
-      "staged_path": "./assets/.skillvm-stage/run_01J.../optimized/hero.png",
+      "staged_path": "./assets/.skillmchn-stage/run_01J.../optimized/hero.png",
       "sha256": "sha256:..."
     }
   ],
@@ -248,7 +248,7 @@ skillvm cancel   <run_id> [--state-dir dir] [--json]
 
 ```json
 {
-  "schema": "skillvm/handoff/v1",
+  "schema": "skillmchn/handoff/v1",
   "kind": "approval_request",
   "run_id": "run_01J...",
   "step_id": "confirm_overwrite",
@@ -261,11 +261,11 @@ skillvm cancel   <run_id> [--state-dir dir] [--json]
 }
 ```
 
-### 5.3 `HandoffResponse` (passed to `skillvm resume <run_id> --response ...`)
+### 5.3 `HandoffResponse` (passed to `skillmchn resume <run_id> --response ...`)
 
 ```json
 {
-  "schema": "skillvm/handoff/v1",
+  "schema": "skillmchn/handoff/v1",
   "run_id": "run_01J...",
   "step_id": "assess_quality",
   "agent_metadata": {
@@ -281,14 +281,14 @@ skillvm cancel   <run_id> [--state-dir dir] [--json]
 
 ---
 
-## 6. Execution Receipt Schema (`skillvm/receipt/v1`)
+## 6. Execution Receipt Schema (`skillmchn/receipt/v1`)
 
 Receipts strictly separate **`runtime_observed`** facts from **`agent_claimed`** payloads, and use **`validated`** / **`enforced`** (never `proven`).
 
 ```json
 {
-  "schema": "skillvm/receipt/v1",
-  "runtime": "skillvm",
+  "schema": "skillmchn/receipt/v1",
+  "runtime": "skillmchn",
   "runtime_version": "0.1.0",
   "run_id": "run_01J...",
   "status": "completed",
@@ -362,12 +362,12 @@ license: Apache-2.0
 ---
 
 # Hello Checksum
-Use this skill via `skillvm run ./hello-checksum --input file=./notes.txt --allow-read . --allow-write .`.
+Use this skill via `skillmchn run ./hello-checksum --input file=./notes.txt --allow-read . --allow-write .`.
 ```
 
-**`hello-checksum/skillvm.yaml`:**
+**`hello-checksum/skillmchn.yaml`:**
 ```yaml
-schema: skillvm/v1
+schema: skillmchn/v1
 version: "0.1.0"
 
 inputs:
@@ -428,13 +428,13 @@ license: Apache-2.0
 ---
 
 # Image Optimizer
-Execute this skill with `skillvm run ./image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets`.
-When `skillvm` exits with code `2`, inspect `staged_preview_paths` and the reported metrics, then resume via `skillvm resume <run_id> --response -`.
+Execute this skill with `skillmchn run ./image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets`.
+When `skillmchn` exits with code `2`, inspect `staged_preview_paths` and the reported metrics, then resume via `skillmchn resume <run_id> --response -`.
 ```
 
-**`image-optimizer/skillvm.yaml`:**
+**`image-optimizer/skillmchn.yaml`:**
 ```yaml
-schema: skillvm/v1
+schema: skillmchn/v1
 version: "1.0.0"
 
 inputs:

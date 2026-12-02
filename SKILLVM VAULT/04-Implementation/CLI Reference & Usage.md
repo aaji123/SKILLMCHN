@@ -9,10 +9,10 @@ status: partial-m1
 ## Implemented Commands (Milestones 1–2)
 
 ```powershell
-skillvm --version
-skillvm validate <skill_dir> [--json]
-skillvm inspect  <skill_dir> [--json]
-skillvm run      <skill_dir> [--input KEY=VAL]... [--input-file FILE] [--allow-read DIR]... [--allow-write DIR]... [--json]
+skillmchn --version
+skillmchn validate <skill_dir> [--json]
+skillmchn inspect  <skill_dir> [--json]
+skillmchn run      <skill_dir> [--input KEY=VAL]... [--input-file FILE] [--allow-read DIR]... [--allow-write DIR]... [--json]
 ```
 
 ### Exit Codes
@@ -22,10 +22,10 @@ skillvm run      <skill_dir> [--input KEY=VAL]... [--input-file FILE] [--allow-r
 - `5`: Capability or path policy violation (e.g., missing `--allow-read`, path traversal, ADS, NTFS junction escape).
 
 ## Planned Commands (Milestones 3–4)
-- `skillvm run` support for `fs.write_text` / `.skillvm-stage` (`M3`) and `agent` / `approval` pauses (`M4`, exit `2` / `3`)
-- `skillvm resume <run_id> --response <file|-> ...`
-- `skillvm status <run_id>`
-- `skillvm cancel <run_id>` (exit `6`)
+- `skillmchn run` support for `fs.write_text` / `.skillmchn-stage` (`M3`) and `agent` / `approval` pauses (`M4`, exit `2` / `3`)
+- `skillmchn resume <run_id> --response <file|-> ...`
+- `skillmchn status <run_id>`
+- `skillmchn cancel <run_id>` (exit `6`)
 
 ## Examples
 ```powershell
