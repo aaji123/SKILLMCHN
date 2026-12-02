@@ -9,7 +9,7 @@
 
 > **Current Status:** **Milestones 1 & 2 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`, bounded `for_each`, `when`/`step_ran`, and GitHub synchronization). Staged writes/rollback (`M3`), resumable `agent`/`approval` handoffs (`M4`), and feature-gated `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
 >
-> **Project Rename Note:** Previously named **SKILLVM**; renamed pre-1.0 to **SKILLMCHN** on `2026-12-02` to clarify its role as an execution machine for structured skills and avoid naming collision with SJTU-IPADS's academic *SkVM* paper. The local workspace folder (`D:\Ohjelmointi\SKILLVM`) and Obsidian vault folder (`SKILLVM VAULT`) retain their physical directory names for environment stability. The GitHub repository (`https://github.com/aaji123/SKILLVM.git`) awaits manual rename to `SKILLMCHN` on GitHub.
+> **Project Rename Note:** Previously named **SKILLVM**; renamed pre-1.0 to **SKILLMCHN** on `2026-12-02` to clarify its role as an execution machine for structured skills and avoid naming collision with SJTU-IPADS's academic *SkVM* paper. The local workspace folder (`D:\Ohjelmointi\SKILLVM`) and Obsidian vault folder (`SKILLVM VAULT`) retain their physical directory names for environment stability; the GitHub repository is hosted at `https://github.com/aaji123/SKILLMCHN.git`.
 
 ---
 

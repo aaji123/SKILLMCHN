@@ -13,7 +13,7 @@ status: accepted
 ## Decision
 Rename the project, crate, binary (`skillmchn`), manifest (`skillmchn.yaml`), schema identifiers (`skillmchn/v1`, `skillmchn/handoff/v1`, `skillmchn/receipt/v1`), and runtime directories (`.skillmchn`, `.skillmchn-stage`) to **SKILLMCHN** (pronounced *"skill machine"*) cleanly pre-1.0, without carrying legacy aliases.
 
-Preserve local physical directory paths (`D:\Ohjelmointi\SKILLVM` and `SKILLVM VAULT`) for environment stability; update the GitHub repository name manually (`SKILLVM` -> `SKILLMCHN`).
+Preserve local physical directory paths (`D:\Ohjelmointi\SKILLVM` and `SKILLVM VAULT`) for environment stability; the GitHub remote `origin` points to the renamed repository `https://github.com/aaji123/SKILLMCHN.git`.
 
 ## Related
 - [[SkVM (SOSP 2026) Comparison]]
