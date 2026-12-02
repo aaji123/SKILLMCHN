@@ -76,9 +76,12 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
     )
     .unwrap();
 
-    assert!(res.ok);
-    assert_eq!(res.outputs.get("file_count"), Some(&Value::Integer(3)));
-    let files = match res.outputs.get("files").unwrap() {
+    assert!(res.is_ok());
+    assert_eq!(
+        res.operation_reported.outputs.get("file_count"),
+        Some(&Value::Integer(3))
+    );
+    let files = match res.operation_reported.outputs.get("files").unwrap() {
         Value::List(v) => v
             .iter()
             .map(|x| match x {
@@ -93,8 +96,8 @@ fn runs_dir_inventory_with_and_without_hashes_and_sorted_globs() {
     assert!(files[1].ends_with("/sub/m.txt"));
     assert!(files[2].ends_with("/z.txt"));
     assert!(files.iter().all(|f| !f.contains(".skillmchn")));
-    assert_eq!(res.steps[3].id, "hashes");
-    assert_eq!(res.steps[3].status, "success");
+    assert_eq!(res.runtime_observed.steps[3].id, "hashes");
+    assert_eq!(res.runtime_observed.steps[3].status, "success");
 
     // 2) Run via CLI with include_hashes=false (exercises `when` skip + `step_ran` gating)
     let cli = Cli::try_parse_from([
@@ -322,26 +325,28 @@ workflow:
     assert!(matches!(err_assert, SkillError::ContractFailed(_)));
     assert_eq!(err_assert.exit_code(), 1);
 
-    // 4) Milestone 3+ op (`fs.write_text`) returns UnsupportedInMilestone (exit 4)
-    let pkg_hello = load_skill_package(&repo_example("hello-checksum")).unwrap();
-    let mut hello_in = BTreeMap::new();
-    hello_in.insert(
-        "file".into(),
-        Value::Path(data.join("a.txt").to_string_lossy().into_owned()),
+    // 4) Milestone 5 op (`image.inspect`) returns UnsupportedInMilestone (exit 4)
+    let img_dir = tmp.path().join("imgs");
+    fs::create_dir_all(&img_dir).unwrap();
+    fs::write(img_dir.join("hero.png"), b"not-a-real-png").unwrap();
+    let pkg_img = load_skill_package(&repo_example("image-optimizer")).unwrap();
+    let mut img_in = BTreeMap::new();
+    img_in.insert(
+        "directory".into(),
+        Value::Path(img_dir.to_string_lossy().into_owned()),
     );
-    hello_in.insert("out_file".into(), Value::Path("./checksum.txt".into()));
-    let err_m3 = execute_package(
-        &pkg_hello,
+    let err_m5 = execute_package(
+        &pkg_img,
         &RunOptions {
-            inputs: hello_in,
+            inputs: img_in,
             policy: HostPolicy {
-                allowed_read: vec![data.clone()],
-                allowed_write: vec![tmp.path().to_path_buf()],
+                allowed_read: vec![img_dir.clone()],
+                allowed_write: vec![img_dir],
             },
             cwd: tmp.path().to_path_buf(),
         },
     )
     .unwrap_err();
-    assert!(matches!(err_m3, SkillError::UnsupportedInMilestone(_)));
-    assert_eq!(err_m3.exit_code(), 4);
+    assert!(matches!(err_m5, SkillError::UnsupportedInMilestone(_)));
+    assert_eq!(err_m5.exit_code(), 4);
 }

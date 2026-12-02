@@ -34,8 +34,14 @@ pub enum SkillError {
     #[error("execution limit exceeded: {0}")]
     LimitExceeded(String),
 
-    #[error("unsupported in Milestone 2: {0}")]
+    #[error("unsupported in current milestone: {0}")]
     UnsupportedInMilestone(String),
+
+    #[error("commit rolled back: {0}")]
+    CommitRolledBack(String),
+
+    #[error("commit failed: {0}")]
+    CommitFailed(String),
 }
 
 impl SkillError {
@@ -45,7 +51,9 @@ impl SkillError {
             SkillError::CapabilityDenied(_) => 5,
             SkillError::Execution(_)
             | SkillError::ContractFailed(_)
-            | SkillError::LimitExceeded(_) => 1,
+            | SkillError::LimitExceeded(_)
+            | SkillError::CommitRolledBack(_)
+            | SkillError::CommitFailed(_) => 1,
             SkillError::PackageLoad(_)
             | SkillError::ManifestParse(_)
             | SkillError::TypeCheck(_)
@@ -69,6 +77,8 @@ impl SkillError {
             SkillError::ContractFailed(_) => "contract_failed",
             SkillError::LimitExceeded(_) => "limit_exceeded",
             SkillError::UnsupportedInMilestone(_) => "unsupported_in_milestone",
+            SkillError::CommitRolledBack(_) => "commit_rolled_back",
+            SkillError::CommitFailed(_) => "commit_failed",
         }
     }
 }

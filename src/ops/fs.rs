@@ -147,7 +147,28 @@ pub fn stat(
     inputs: &BTreeMap<String, Value>,
 ) -> Result<BTreeMap<String, Value>, SkillError> {
     let path_raw = get_path_input(inputs, "path")?;
-    let (dir, rel, _) = ctx.caps.resolve_for_read(path_raw)?;
+    let logical = ctx.caps.resolve_logical_path(path_raw)?;
+    if let Some(info) = ctx.staging.lookup_staged(&logical) {
+        let mut out = BTreeMap::new();
+        out.insert("exists".to_string(), Value::Boolean(true));
+        out.insert("size_bytes".to_string(), Value::Integer(info.bytes as i64));
+        out.insert("is_file".to_string(), Value::Boolean(true));
+        return Ok(out);
+    }
+
+    let (dir, rel, _) = match ctx.caps.resolve_for_read(path_raw) {
+        Ok(res) => res,
+        Err(err) => {
+            if ctx.staging.exists_staged(&logical) {
+                let mut out = BTreeMap::new();
+                out.insert("exists".to_string(), Value::Boolean(true));
+                out.insert("size_bytes".to_string(), Value::Integer(0));
+                out.insert("is_file".to_string(), Value::Boolean(false));
+                return Ok(out);
+            }
+            return Err(err);
+        }
+    };
 
     let mut out = BTreeMap::new();
     if rel == "." {
@@ -167,7 +188,8 @@ pub fn stat(
             out.insert("is_file".to_string(), Value::Boolean(meta.is_file()));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            out.insert("exists".to_string(), Value::Boolean(false));
+            let staged_dir = ctx.staging.exists_staged(&logical);
+            out.insert("exists".to_string(), Value::Boolean(staged_dir));
             out.insert("size_bytes".to_string(), Value::Integer(0));
             out.insert("is_file".to_string(), Value::Boolean(false));
         }
@@ -181,6 +203,25 @@ pub fn read_text(
     inputs: &BTreeMap<String, Value>,
 ) -> Result<BTreeMap<String, Value>, SkillError> {
     let path_raw = get_path_input(inputs, "path")?;
+    let logical = ctx.caps.resolve_logical_path(path_raw)?;
+    if let Some((mut file, info)) = ctx.staging.open_staged_file(&logical)? {
+        let staged_bytes = info.bytes;
+        let len = usize::try_from(staged_bytes)
+            .map_err(|_| SkillError::LimitExceeded("file exceeds addressable size".into()))?;
+        ctx.charge_output_bytes(len)?;
+        let mut content = String::with_capacity(len);
+        file.read_to_string(&mut content).map_err(|e| {
+            SkillError::Execution(format!("fs.read_text UTF-8 error on {path_raw:?}: {e}"))
+        })?;
+        let mut out = BTreeMap::new();
+        out.insert("content".to_string(), Value::String(content));
+        out.insert(
+            "size_bytes".to_string(),
+            Value::Integer(staged_bytes as i64),
+        );
+        return Ok(out);
+    }
+
     let (dir, rel, _) = ctx.caps.resolve_for_read(path_raw)?;
 
     let mut file = dir
@@ -204,16 +245,11 @@ pub fn read_text(
     Ok(out)
 }
 
-pub fn sha256(
-    ctx: &mut OpContext<'_>,
-    inputs: &BTreeMap<String, Value>,
+fn hash_file_stream(
+    ctx: &OpContext<'_>,
+    path_raw: &str,
+    mut file: cap_std::fs::File,
 ) -> Result<BTreeMap<String, Value>, SkillError> {
-    let path_raw = get_path_input(inputs, "path")?;
-    let (dir, rel, _) = ctx.caps.resolve_for_read(path_raw)?;
-
-    let mut file = dir
-        .open(&rel)
-        .map_err(|e| map_cap_io_err(&format!("fs.sha256 {path_raw:?}"), e))?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -229,5 +265,41 @@ pub fn sha256(
     let digest = format!("sha256:{:x}", hasher.finalize());
     let mut out = BTreeMap::new();
     out.insert("sha256".to_string(), Value::String(digest));
+    Ok(out)
+}
+
+pub fn sha256(
+    ctx: &mut OpContext<'_>,
+    inputs: &BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Value>, SkillError> {
+    let path_raw = get_path_input(inputs, "path")?;
+    let logical = ctx.caps.resolve_logical_path(path_raw)?;
+    if let Some((file, _info)) = ctx.staging.open_staged_file(&logical)? {
+        return hash_file_stream(ctx, path_raw, file);
+    }
+
+    let (dir, rel, _) = ctx.caps.resolve_for_read(path_raw)?;
+    let file = dir
+        .open(&rel)
+        .map_err(|e| map_cap_io_err(&format!("fs.sha256 {path_raw:?}"), e))?;
+    hash_file_stream(ctx, path_raw, file)
+}
+
+pub fn write_text(
+    ctx: &mut OpContext<'_>,
+    inputs: &BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Value>, SkillError> {
+    let path_raw = get_path_input(inputs, "path")?;
+    let content = get_string_input(inputs, "content")?;
+    ctx.charge_output_bytes(content.len())?;
+
+    let (logical_path, bytes_written, _sha256) =
+        ctx.staging.stage_write_text(ctx.caps, path_raw, content)?;
+    let mut out = BTreeMap::new();
+    out.insert("path".to_string(), Value::Path(logical_path));
+    out.insert(
+        "bytes_written".to_string(),
+        Value::Integer(bytes_written as i64),
+    );
     Ok(out)
 }

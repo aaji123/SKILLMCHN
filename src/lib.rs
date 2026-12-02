@@ -9,9 +9,12 @@ pub mod ops;
 pub mod ops_schema;
 pub mod package;
 pub mod path_norm;
+pub mod receipt;
+pub mod staging;
 pub mod types;
 
 pub use capability::{CapabilityManager, HostPolicy};
-pub use engine::{execute_package, ExecutionResult, RunOptions};
+pub use engine::{execute_package, execute_package_with_hooks, run_with_receipt, RunOptions};
 pub use error::SkillError;
 pub use package::{load_skill_package, SkillKind, SkillMetadata, SkillPackage};
+pub use receipt::ExecutionReceipt;

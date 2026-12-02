@@ -19,7 +19,6 @@ struct ReadGrant {
     dir: Dir,
 }
 
-#[allow(dead_code)] // Used by Milestone 3 staging/commit
 struct WriteGrant {
     canonical_root: PathBuf,
     dir: Dir,
@@ -35,10 +34,8 @@ struct ScopedGrant {
 pub struct CapabilityManager {
     canonical_cwd: PathBuf,
     read_grants: Vec<ReadGrant>,
-    #[allow(dead_code)] // Enforced at runtime in Milestone 3
     write_grants: Vec<WriteGrant>,
     read_scopes: Vec<ScopedGrant>,
-    #[allow(dead_code)] // Enforced at runtime in Milestone 3
     write_scopes: Vec<ScopedGrant>,
 }
 
@@ -257,6 +254,77 @@ impl CapabilityManager {
             "read access denied for path {raw:?} (resolved: {}); outside authorized read capabilities",
             target.display()
         )))
+    }
+
+    /// Resolves `raw` for writing, enforcing BOTH host `--allow-write` AND manifest `fs_write` scopes.
+    /// Returns `(grant_idx, &grant_dir, rel_to_grant, resolved_logical_target)`.
+    pub fn resolve_for_write(
+        &self,
+        raw: &str,
+    ) -> Result<(usize, &Dir, String, PathBuf), SkillError> {
+        let target = normalize_runtime_path(raw, &self.canonical_cwd)?;
+        let target_comps = components_of(&target)?;
+
+        for scope in &self.write_scopes {
+            let grant = &self.write_grants[scope.grant_idx];
+            let root_comps = components_of(&grant.canonical_root)?;
+            if let Some(rel_to_grant) = relative_within(&target_comps, &root_comps) {
+                if scope_covers(&rel_to_grant, &scope.rel_scope) {
+                    if rel_to_grant.is_empty() {
+                        return Err(SkillError::Validation(format!(
+                            "write target {raw:?} resolves to directory root"
+                        )));
+                    }
+                    if rel_to_grant
+                        .iter()
+                        .any(|c| c == ".skillmchn-stage" || c == ".skillmchn")
+                    {
+                        return Err(SkillError::CapabilityDenied(format!(
+                            "write access denied for reserved runtime directory in {raw:?}"
+                        )));
+                    }
+                    return Ok((
+                        scope.grant_idx,
+                        &grant.dir,
+                        format_rel(&rel_to_grant),
+                        target,
+                    ));
+                }
+            }
+        }
+
+        Err(SkillError::CapabilityDenied(format!(
+            "write access denied for path {raw:?} (resolved: {}); outside authorized write capabilities",
+            target.display()
+        )))
+    }
+
+    pub fn write_grant_count(&self) -> usize {
+        self.write_grants.len()
+    }
+
+    pub fn write_grant_dir(&self, idx: usize) -> Option<&Dir> {
+        self.write_grants.get(idx).map(|g| &g.dir)
+    }
+
+    pub fn write_grant_root(&self, idx: usize) -> Option<&Path> {
+        self.write_grants
+            .get(idx)
+            .map(|g| g.canonical_root.as_path())
+    }
+
+    pub fn granted_read_roots(&self) -> Vec<String> {
+        self.read_grants
+            .iter()
+            .map(|g| g.canonical_root.to_string_lossy().replace('\\', "/"))
+            .collect()
+    }
+
+    pub fn granted_write_roots(&self) -> Vec<String> {
+        self.write_grants
+            .iter()
+            .map(|g| g.canonical_root.to_string_lossy().replace('\\', "/"))
+            .collect()
     }
 
     pub fn exists_read(&self, raw: &str) -> Result<bool, SkillError> {

@@ -2,12 +2,14 @@ pub mod fs;
 
 use crate::capability::CapabilityManager;
 use crate::error::SkillError;
+use crate::staging::StagingManager;
 use crate::types::Value;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 pub struct OpContext<'a> {
     pub caps: &'a CapabilityManager,
+    pub staging: &'a mut StagingManager,
     pub max_output_bytes: usize,
     pub output_bytes_used: &'a mut usize,
     pub deadline: Instant,
@@ -47,9 +49,7 @@ pub fn execute_op(
         "fs.stat" => fs::stat(ctx, inputs),
         "fs.read_text" => fs::read_text(ctx, inputs),
         "fs.sha256" => fs::sha256(ctx, inputs),
-        "fs.write_text" => Err(SkillError::UnsupportedInMilestone(
-            "fs.write_text requires staged writes and is scheduled for Milestone 3".into(),
-        )),
+        "fs.write_text" => fs::write_text(ctx, inputs),
         "image.inspect" | "image.optimize" | "image.validate" => {
             Err(SkillError::UnsupportedInMilestone(format!(
                 "{op_name} is scheduled for Milestone 5 (feature 'ops-image')"

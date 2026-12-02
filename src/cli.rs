@@ -1,5 +1,5 @@
 use crate::capability::HostPolicy;
-use crate::engine::{execute_package, RunOptions};
+use crate::engine::{run_with_receipt, RunOptions};
 use crate::error::{ErrorReport, SkillError};
 use crate::package::{load_skill_package, SkillKind, SkillPackage};
 use crate::types::{json_to_value, Type, Value};
@@ -236,22 +236,31 @@ pub fn run_cli(cli: Cli) -> i32 {
                 },
                 cwd,
             };
-            match execute_package(&pkg, &opts) {
-                Ok(res) => {
+            match run_with_receipt(&pkg, &opts) {
+                Ok((receipt, None)) => {
                     if json {
-                        println!("{}", serde_json::to_string_pretty(&res).unwrap());
+                        println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
                     } else {
                         println!(
-                            "COMPLETED {} ({} steps, {} ms)",
-                            res.skill,
-                            res.steps.len(),
-                            res.duration_ms
+                            "COMPLETED {} ({} steps, {} files written, {} ms)",
+                            receipt.runtime_observed.skill.name,
+                            receipt.runtime_observed.steps.len(),
+                            receipt.runtime_observed.files_written.len(),
+                            receipt.runtime_observed.duration_ms
                         );
-                        for st in &res.steps {
+                        for st in &receipt.runtime_observed.steps {
                             println!("  - {} [{}]: {}", st.id, st.kind, st.status);
                         }
                     }
                     0
+                }
+                Ok((receipt, Some(err))) => {
+                    if json && err.exit_code() == 1 {
+                        println!("{}", serde_json::to_string_pretty(&receipt).unwrap());
+                        1
+                    } else {
+                        print_error(&err, Some(&path_str), json)
+                    }
                 }
                 Err(err) => print_error(&err, Some(&path_str), json),
             }

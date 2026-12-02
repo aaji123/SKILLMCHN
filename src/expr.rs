@@ -665,6 +665,7 @@ pub struct EvalEnv<'a> {
     pub loop_item: Option<&'a Value>,
     pub loop_index: Option<i64>,
     pub caps: &'a crate::capability::CapabilityManager,
+    pub staging: Option<&'a crate::staging::StagingManager>,
 }
 
 fn value_as_path_str(v: &Value) -> Result<&str, SkillError> {
@@ -806,6 +807,12 @@ pub fn eval_expr(expr: &Expr, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
         Expr::Exists(inner) => {
             let v = eval_expr(inner, env)?;
             let p = value_as_path_str(&v)?;
+            if let Some(staging) = env.staging {
+                let logical = env.caps.resolve_logical_path(p)?;
+                if staging.exists_staged(&logical) {
+                    return Ok(Value::Boolean(true));
+                }
+            }
             Ok(Value::Boolean(env.caps.exists_read(p)?))
         }
         Expr::IsWithin { path, root } => {
@@ -834,6 +841,7 @@ pub fn eval_expr(expr: &Expr, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
                     loop_item: Some(item),
                     loop_index: env.loop_index,
                     caps: env.caps,
+                    staging: env.staging,
                 };
                 if !eval_bool(predicate, &nested)? {
                     return Ok(Value::Boolean(false));
@@ -858,6 +866,7 @@ pub fn eval_expr(expr: &Expr, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
                     loop_item: Some(item),
                     loop_index: env.loop_index,
                     caps: env.caps,
+                    staging: env.staging,
                 };
                 if eval_bool(predicate, &nested)? {
                     return Ok(Value::Boolean(true));
