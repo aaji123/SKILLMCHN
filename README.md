@@ -3,11 +3,11 @@
 > **Let agents reason. Let the runtime execute. Verify what happened.**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#license)
-[![Stage](https://img.shields.io/badge/stage-Milestone%201%20Implemented-green.svg)](./ROADMAP.md)
+[![Stage](https://img.shields.io/badge/stage-Milestone%202%20Implemented-green.svg)](./ROADMAP.md)
 
 **SKILLVM** is a lightweight, local-first Rust execution runtime for [Agent Skills (`agentskills.io`)](https://agentskills.io). Instead of forcing LLMs to improvise deterministic file operations via ad-hoc shell commands, SKILLVM lets skills declare typed, capability-confined workflows with pre/postconditions, staged writes with rollback, resumable agent reasoning handoffs, and structured execution receipts.
 
-> **Current Status:** **Milestone 1 implemented** (`--version`, `validate`, `inspect`, package loader, `serde-saphyr` manifest parser, strict path normalizer, typed IR & static flow validator). Execution (`run`, `resume`, `status`, `cancel` in Milestones 2–5) is specified and scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
+> **Current Status:** **Milestone 2 implemented** (`--version`, `validate`, `inspect`, `run` for `op`/`assert`, `cap-std` existing-parent capability intersection, `fs.glob`/`stat`/`read_text`/`sha256`, bounded `for_each`, `when`/`step_ran`, and GitHub synchronization). Staged writes/rollback (`M3`), resumable `agent`/`approval` handoffs (`M4`), and `ops-image` (`M5`) are scheduled next. See the [Obsidian Knowledge Base](./SKILLVM%20VAULT/Home.md) for living technical notes.
 
 ---
 
@@ -75,25 +75,26 @@ workflow:
 ### CLI Workflow
 
 ```powershell
-# Implemented in Milestone 1:
+# Implemented in Milestones 1–2:
 skillvm --version
 skillvm validate ./examples/image-optimizer --json
 skillvm inspect  ./examples/image-optimizer --json
+skillvm run      ./examples/dir-inventory --input directory=./my_docs --allow-read ./my_docs --json
 
-# Planned for Milestones 2–4:
-# Runs deterministic steps, stages writes, pauses with exit code 2 on `agent` step
+# Planned for Milestones 3–4 (staging/writes & agent handoffs):
 skillvm run ./examples/image-optimizer --input directory=./assets --allow-read ./assets --allow-write ./assets
-
-# Agent evaluates HandoffRequest JSON, returns typed response, and runtime validates + commits
 skillvm resume run_01J... --response ./handoff-response.json
 ```
 
-### Development Automation
+### Development Automation & Git Workflow
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/verify.ps1         # fmt, clippy -D warnings, tests, release build, CLI smoke & doc audit
-powershell -ExecutionPolicy Bypass -File scripts/test-security.ps1  # security regression tests
-powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1     # root docs & Obsidian WikiLink integrity check
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1                   # fmt, clippy -D warnings, tests, release build, CLI smoke & doc audit
+powershell -ExecutionPolicy Bypass -File scripts/test-security.ps1            # security & M2 capability/junction regression tests
+powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1               # root docs & Obsidian WikiLink integrity check
+powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action status       # branch, remote & vault tracking status
+powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action check        # pre-commit secret/artifact guard
+powershell -ExecutionPolicy Bypass -File scripts/git-workflow.ps1 -Action verify-push  # verify origin matches local HEAD
 ```
 
 ---

@@ -121,8 +121,26 @@ impl Value {
     }
 }
 
-/// Validates a JSON/YAML `Value` against a static `Type` (coercing `String` -> `Path` when expected is `Path`).
+/// Validates a JSON/YAML `Value` against a static `Type` (enforcing strict relative `validate_path_literal` for `Type::Path`).
 pub fn value_matches_type(val: &Value, expected: &Type) -> Result<(), SkillError> {
+    value_matches_type_with_path_mode(val, expected, None)
+}
+
+/// Validates a host-supplied runtime input `Value` against `Type` (allowing host absolute/relative paths
+/// checked via `normalize_runtime_path`).
+pub fn value_matches_runtime_type(
+    val: &Value,
+    expected: &Type,
+    canonical_cwd: &std::path::Path,
+) -> Result<(), SkillError> {
+    value_matches_type_with_path_mode(val, expected, Some(canonical_cwd))
+}
+
+fn value_matches_type_with_path_mode(
+    val: &Value,
+    expected: &Type,
+    runtime_cwd: Option<&std::path::Path>,
+) -> Result<(), SkillError> {
     match (val, expected) {
         (_, Type::Any) => Ok(()),
         (Value::Boolean(_), Type::Boolean) => Ok(()),
@@ -136,21 +154,24 @@ pub fn value_matches_type(val: &Value, expected: &Type) -> Result<(), SkillError
         }
         (Value::Integer(_), Type::Float) => Ok(()),
         (Value::String(_), Type::String) => Ok(()),
-        (Value::Path(_), Type::Path) => Ok(()),
-        (Value::String(s), Type::Path) => {
-            crate::path_norm::validate_path_literal(s)?;
+        (Value::Path(s), Type::Path) | (Value::String(s), Type::Path) => {
+            if let Some(cwd) = runtime_cwd {
+                crate::path_norm::normalize_runtime_path(s, cwd)?;
+            } else {
+                crate::path_norm::validate_path_literal(s)?;
+            }
             Ok(())
         }
         (Value::List(items), Type::List(elem_ty)) => {
             for item in items {
-                value_matches_type(item, elem_ty)?;
+                value_matches_type_with_path_mode(item, elem_ty, runtime_cwd)?;
             }
             Ok(())
         }
         (Value::Object(obj), Type::Object(schema)) => {
             for (k, field) in schema {
                 match obj.get(k) {
-                    Some(v) => value_matches_type(v, &field.ty)?,
+                    Some(v) => value_matches_type_with_path_mode(v, &field.ty, runtime_cwd)?,
                     None if field.required => {
                         return Err(SkillError::TypeCheck(format!(
                             "missing required object field {k:?}"

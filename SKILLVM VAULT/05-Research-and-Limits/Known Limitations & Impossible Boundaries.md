@@ -15,9 +15,9 @@ Full 8-part technical records live in `../IMPOSSIBLE.md`. Summary by category:
 4. **Hard per-run memory caps (`max_memory_mb`)** inside a single pure-Rust native process (awaits Wasmtime linear memory limits in `0.3.0`).
 5. **Preventing external mutations during multi-minute pauses** (cannot hold exclusive directory-tree locks across exited CLI runs; mitigated by detecting tampering via staged SHA-256 digests).
 
-## Unverified / Environment-Dependent
-- **Live NTFS directory junctions (`mklink /J`) and Developer-Mode symlinks under `cap-std`:** Blocked by terminal sandbox ACLs during pre-implementation experiments; must be verified outside the sandbox in Milestone 2.
-- **Linux (`openat2`) and macOS behavior:** Only Windows NT `10.0.26200.0` has been executed so far.
+## Verified & Unverified Environment Boundaries
+- **Verified on native Windows 11 (`NT 10.0.26200.0`):** `tests/windows_junction_probe.rs` executed outside the sandbox confirmed `cap-std v3.4.6` blocks unprivileged NTFS directory junctions (`mklink /J`) pointing outside the granted directory (`"a path led outside of the filesystem"`, exit `5`). Inside the restricted Antigravity sandbox, `mklink /J` itself is denied by sandbox ACLs.
+- **Unverified / Environment-Dependent:** Windows Developer-Mode `symlink_file` (`os error 1314` without Developer Mode) and Linux (`openat2`) / macOS CI targets.
 
 ## Related
 - [[Pre-Implementation Experiments]]

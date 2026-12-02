@@ -15,8 +15,14 @@ try {
     cargo test --offline --lib path_norm
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host '[2/2] Running tests/security_regressions.rs...' -ForegroundColor Cyan
+    Write-Host '[2/3] Running tests/security_regressions.rs...' -ForegroundColor Cyan
     cargo test --offline --test security_regressions
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    Write-Host '[3/3] Running Milestone 2 capability & junction tests...' -ForegroundColor Cyan
+    cargo test --offline --test m2_engine_and_caps
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    cargo test --offline --test windows_junction_probe -- --nocapture
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     Write-Host 'Security regression suite PASSED.' -ForegroundColor Green

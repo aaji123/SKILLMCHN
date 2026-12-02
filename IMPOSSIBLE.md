@@ -77,17 +77,18 @@ This ledger separates **genuinely impossible** systems guarantees from **deferre
 
 ## 3. Unverified / Environment-Dependent
 
-### 3.1 Unprivileged Windows Symlinks, NTFS Directory Junctions (`mklink /J`), and `cap-std` Behavior
+### 3.1 Windows Developer-Mode Symlinks & Verified NTFS Directory Junctions (`mklink /J`)
 - **What was attempted:** Creating a Windows file symlink and an unprivileged NTFS directory junction pointing outside the sandbox root, then testing whether `cap_std::fs::Dir` blocks reading through them.
 - **Intended outcome:** Empirical proof that `cap-std v3.4.6` blocks both symlinks and NTFS junctions on Windows 11 (`NT 10.0.26200.0`).
-- **Exact technical experiment or test:** `exp1_2_cap_std_windows::test_symlink_escape` and `test_ntfs_junction_escape`.
+- **Exact technical experiment or test:** `exp1_2_cap_std_windows::test_symlink_escape` (scratch) and Milestone 2 `tests/windows_junction_probe.rs::probe_ntfs_junction_confinement` (`cmd /c mklink /J` -> `execute_package` + `fs.read_text`).
 - **What happened:**
   - `symlink_file` returned `err=Some(Uncategorized) raw_os=Some(1314)` (`ERROR_PRIVILEGE_NOT_HELD`, expected on Windows without Developer Mode / Admin).
-  - `cmd /c mklink /J` returned `exit code: 1`, `stderr="Access is denied.\r\n"` inside the Antigravity terminal sandbox (consistent with the sandbox also blocking `hard_link`).
-- **Why it failed or remains uncertain:** Environmental restrictions in the execution sandbox prevented creating symlinks and junctions, so `cap-std v3.4.6`'s handling of a live NTFS junction on this Windows build was **not empirically observed**.
-- **Category & root cause:** **Unverified / Environment-Dependent**.
-- **What could potentially overcome it:** Running `exp1_2_cap_std_windows` directly in an unsandboxed Windows shell (with Developer Mode enabled for symlinks, and normal user shell for `mklink /J`) before Milestone 2 ships.
-- **Retry with improved models/techniques?** Yes—re-run those two tests outside the restricted sandbox during Milestone 2 verification.
+  - Inside the restricted terminal sandbox, `cmd /c mklink /J` returned `exit code: 1`, `stderr="Access is denied.\r\n"`.
+  - **Outside the sandbox on native Windows 11 (`tests/windows_junction_probe.rs`):** `mklink /J` succeeded and `cap-std v3.4.6` **blocked** `fs.read_text` through the junction (`Err(CapabilityDenied("... a path led outside of the filesystem"))`, exit `5`).
+- **Why it failed or remains uncertain:** NTFS directory junctions are now **verified blocked** on native Windows 11; Developer-Mode `symlink_file` remains unverified locally due to unprivileged `os error 1314`.
+- **Category & root cause:** Junctions: **Verified Confinement** (`cap-std` blocks); Developer-Mode symlinks: **Unverified / Environment-Dependent**.
+- **What could potentially overcome it:** Run `exp1_2` / symlink probe in a Developer-Mode or CI Windows runner with symlink privileges enabled.
+- **Retry with improved models/techniques?** Yes, for Developer-Mode symlinks in CI.
 
 ### 3.2 Linux `openat2(RESOLVE_BENEATH)` & macOS Cross-Platform Behavior
 - **What was attempted:** Cross-platform verification of `cap-std` confinement and rename semantics.

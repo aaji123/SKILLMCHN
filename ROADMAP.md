@@ -44,16 +44,16 @@
 
 **Required Tests:** `tests/package_validation.rs`, `tests/manifest_and_ir.rs`, `tests/security_regressions.rs`.
 
-### Milestone 2 — Typed Execution Engine & `cap-std` Filesystem Ops
-**Deliverables:** `expr.rs`, `capability.rs`, `ops/fs.rs`, `engine.rs` (for `op` and `assert` steps).
+### Milestone 2 — Typed Execution Engine & `cap-std` Filesystem Ops *(Completed & Verified)*
+**Deliverables:** `expr.rs` (runtime eval), `capability.rs`, `ops/mod.rs`, `ops/fs.rs`, `engine.rs`, `cli.rs` (`run` for `op`/`assert`), `examples/dir-inventory/`, `scripts/git-workflow.ps1`.
 
 **Acceptance Criteria:**
-- Intersects manifest `capabilities` with host CLI grants (`--allow-read`, `--allow-write`); fails with exit code `5` if insufficient.
+- Intersects manifest `capabilities` with existing-parent host CLI grants (`--allow-read`, `--allow-write`); fails with exit code `5` if insufficient.
 - Opens `cap_std::fs::Dir` handles before execution; step outputs cannot expand grants.
-- Executes `fs.glob` (lexicographically sorted), `fs.stat`, `fs.read_text`, `fs.sha256`, `when`, and bounded `for_each` (`max_items`).
-- Enforces `max_steps`, `max_output_bytes`, and `timeout_sec`.
+- Executes `fs.glob` (lexicographically sorted, skipping `.skillvm-stage`/`.skillvm`), `fs.stat`, `fs.read_text`, `fs.sha256`, `when`, `step_ran`, and bounded `for_each` (`max_items`).
+- Enforces `max_steps`, `max_total_iterations`, `max_output_bytes`, and `exec_timeout_sec`.
 
-**Required Tests:** Integration tests verifying sorted globs, `when` skipping, `max_items` enforcement, and exit code `5` on denied capability.
+**Required Tests:** `tests/m2_engine_and_caps.rs`, `tests/windows_junction_probe.rs` (verified on native Windows 11 outside sandbox).
 
 ### Milestone 3 — Contracts, Same-Volume Staging, Rollback & Receipts
 **Deliverables:** `staging.rs`, `fs.write_text`, `receipt.rs`, `preconditions`/`postconditions`.

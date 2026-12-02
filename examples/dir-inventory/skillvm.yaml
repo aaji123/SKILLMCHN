@@ -1,0 +1,80 @@
+schema: skillvm/v1
+version: "1.0.0"
+
+inputs:
+  directory:
+    type: path
+    required: true
+  include_hashes:
+    type: boolean
+    default: true
+
+capabilities:
+  filesystem:
+    read:
+      - { ref: input.directory }
+    write: []
+    overwrite: false
+  network: false
+  shell: false
+
+limits:
+  max_steps: 10
+  max_items: 200
+  max_total_iterations: 500
+  exec_timeout_sec: 30
+  max_output_bytes: 1048576
+
+preconditions:
+  - condition: { exists: { ref: input.directory } }
+    message: "Target directory must exist"
+
+workflow:
+  - id: discover
+    op: fs.glob
+    inputs:
+      root: { ref: input.directory }
+      pattern: "**/*.txt"
+
+  - id: assert_found
+    assert:
+      condition: { gt: [{ ref: step.discover.count }, 0] }
+      message: "No .txt files found in directory"
+
+  - id: stats
+    op: fs.stat
+    for_each:
+      list: { ref: step.discover.files }
+      max_items: 200
+    inputs:
+      path: { ref: item }
+
+  - id: hashes
+    when: { eq: [{ ref: input.include_hashes }, true] }
+    op: fs.sha256
+    for_each:
+      list: { ref: step.discover.files }
+      max_items: 200
+    inputs:
+      path: { ref: item }
+
+  - id: verify_hashes
+    when: { step_ran: "hashes" }
+    assert:
+      condition:
+        eq:
+          - { len: { ref: step.hashes.items } }
+          - { ref: step.discover.count }
+      message: "Every discovered file must have a SHA-256 entry"
+
+postconditions:
+  - condition:
+      eq:
+        - { len: { ref: step.stats.items } }
+        - { ref: step.discover.count }
+    message: "Every discovered file must be stat'd"
+
+outputs:
+  files: { ref: step.discover.files }
+  file_count: { ref: step.discover.count }
+  stats: { ref: step.stats.items }

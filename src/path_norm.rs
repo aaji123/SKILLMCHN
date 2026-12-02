@@ -79,6 +79,86 @@ pub fn validate_path_literal(raw: &str) -> Result<String, SkillError> {
     normalize_relative_path(raw)
 }
 
+/// Validates a single relative path segment (rejects ADS `:`, trailing `.`/` `, Win32 devices, `.skillvm*`).
+pub fn validate_path_component(seg: &str, raw_context: &str) -> Result<(), SkillError> {
+    if seg.contains(':') {
+        return Err(SkillError::CapabilityDenied(format!(
+            "colon ':' (drive prefix or NTFS Alternate Data Stream) is forbidden: {raw_context:?}"
+        )));
+    }
+    if seg.ends_with('.') || seg.ends_with(' ') {
+        return Err(SkillError::CapabilityDenied(format!(
+            "trailing dot or space in path component {seg:?} is forbidden on Windows: {raw_context:?}"
+        )));
+    }
+    let stem = seg.split('.').next().unwrap_or(seg);
+    let upper = stem.to_ascii_uppercase();
+    if WIN32_RESERVED_DEVICES.contains(&upper.as_str()) {
+        return Err(SkillError::CapabilityDenied(format!(
+            "reserved Win32 device name {seg:?} is forbidden: {raw_context:?}"
+        )));
+    }
+    if RESERVED_RUNTIME_DIRS.contains(&seg) {
+        return Err(SkillError::CapabilityDenied(format!(
+            "reserved runtime directory {seg:?} cannot be targeted by workflows: {raw_context:?}"
+        )));
+    }
+    Ok(())
+}
+
+/// Validates and lexically resolves an absolute or relative runtime path (from host CLI `--input` or
+/// resolved step output) without touching the OS filesystem. Rejects `..`, NUL bytes, ADS colons,
+/// trailing dots/spaces, Win32 reserved device names, and `.skillvm-stage`/`.skillvm`.
+pub fn normalize_runtime_path(
+    raw: &str,
+    canonical_cwd: &std::path::Path,
+) -> Result<std::path::PathBuf, SkillError> {
+    if raw.is_empty() {
+        return Err(SkillError::CapabilityDenied("path cannot be empty".into()));
+    }
+    if raw.contains('\0') {
+        return Err(SkillError::CapabilityDenied(
+            "path cannot contain NUL bytes".into(),
+        ));
+    }
+
+    let unified = raw.replace('\\', "/");
+    if unified.starts_with("//") {
+        return Err(SkillError::CapabilityDenied(format!(
+            "UNC/network path is forbidden: {raw:?}"
+        )));
+    }
+
+    // Check optional leading Windows drive prefix (e.g. "C:/...") or Unix "/"
+    let (base, rest): (std::path::PathBuf, &str) = if unified.len() >= 2
+        && unified.as_bytes()[0].is_ascii_alphabetic()
+        && unified.as_bytes()[1] == b':'
+    {
+        let drive_prefix = format!("{}:\\", unified.as_bytes()[0].to_ascii_uppercase() as char);
+        let tail = unified[2..].trim_start_matches('/');
+        (std::path::PathBuf::from(drive_prefix), tail)
+    } else if let Some(tail) = unified.strip_prefix('/') {
+        (std::path::PathBuf::from("/"), tail)
+    } else {
+        (canonical_cwd.to_path_buf(), unified.as_str())
+    };
+
+    let mut out = base;
+    for seg in rest.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return Err(SkillError::CapabilityDenied(format!(
+                "parent traversal '..' is forbidden: {raw:?}"
+            )));
+        }
+        validate_path_component(seg, raw)?;
+        out.push(seg);
+    }
+    Ok(out)
+}
+
 /// Joins already-validated or raw path segments into a normalized relative path.
 pub fn join_relative_paths(segments: &[&str]) -> Result<String, SkillError> {
     if segments.is_empty() {

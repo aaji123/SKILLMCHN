@@ -1,7 +1,11 @@
+use crate::capability::HostPolicy;
+use crate::engine::{execute_package, RunOptions};
 use crate::error::{ErrorReport, SkillError};
 use crate::package::{load_skill_package, SkillKind, SkillPackage};
+use crate::types::{json_to_value, Type, Value};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -33,6 +37,26 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Execute a skill workflow inside granted filesystem capabilities (Milestone 2: op & assert)
+    Run {
+        /// Path to the skill package directory
+        skill_dir: PathBuf,
+        /// Input key=value pair (repeatable)
+        #[arg(long = "input", value_name = "KEY=VAL")]
+        inputs: Vec<String>,
+        /// JSON file containing an object of input values
+        #[arg(long = "input-file", value_name = "FILE")]
+        input_file: Option<PathBuf>,
+        /// Grant read access to an existing directory (repeatable)
+        #[arg(long = "allow-read", value_name = "DIR")]
+        allow_read: Vec<PathBuf>,
+        /// Grant write access to an existing directory (repeatable)
+        #[arg(long = "allow-write", value_name = "DIR")]
+        allow_write: Vec<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +74,77 @@ struct ValidateReport<'a> {
 struct InspectReport<'a> {
     ok: bool,
     package: &'a SkillPackage,
+}
+
+fn parse_cli_typed_value(raw: &str, expected: Option<&Type>) -> Result<Value, SkillError> {
+    match expected {
+        Some(Type::Boolean) => match raw {
+            "true" => Ok(Value::Boolean(true)),
+            "false" => Ok(Value::Boolean(false)),
+            _ => Err(SkillError::TypeCheck(format!(
+                "expected boolean ('true' or 'false'), got {raw:?}"
+            ))),
+        },
+        Some(Type::Integer) => raw
+            .parse::<i64>()
+            .map(Value::Integer)
+            .map_err(|e| SkillError::TypeCheck(format!("invalid integer {raw:?}: {e}"))),
+        Some(Type::Float) => {
+            let f = raw
+                .parse::<f64>()
+                .map_err(|e| SkillError::TypeCheck(format!("invalid float {raw:?}: {e}")))?;
+            if f.is_finite() {
+                Ok(Value::Float(f))
+            } else {
+                Err(SkillError::TypeCheck("float value must be finite".into()))
+            }
+        }
+        Some(Type::Path) => Ok(Value::Path(raw.to_string())),
+        Some(Type::List(_)) | Some(Type::Object(_)) => {
+            let j: serde_json::Value = serde_json::from_str(raw).map_err(|e| {
+                SkillError::Usage(format!("expected JSON value for structured input: {e}"))
+            })?;
+            json_to_value(&j)
+        }
+        Some(Type::String) | Some(Type::Any) | None => Ok(Value::String(raw.to_string())),
+    }
+}
+
+fn collect_cli_inputs(
+    pkg: &SkillPackage,
+    input_file: Option<&PathBuf>,
+    kv_args: &[String],
+) -> Result<BTreeMap<String, Value>, SkillError> {
+    let mut map = BTreeMap::new();
+
+    if let Some(file_path) = input_file {
+        let bytes = std::fs::read(file_path).map_err(|e| {
+            SkillError::Usage(format!(
+                "failed to read --input-file {}: {e}",
+                file_path.display()
+            ))
+        })?;
+        let j: serde_json::Value = serde_json::from_slice(&bytes)
+            .map_err(|e| SkillError::Usage(format!("invalid JSON in --input-file: {e}")))?;
+        let obj = j.as_object().ok_or_else(|| {
+            SkillError::Usage("--input-file must contain a top-level JSON object".into())
+        })?;
+        for (k, v) in obj {
+            map.insert(k.clone(), json_to_value(v)?);
+        }
+    }
+
+    let input_specs = pkg.workflow.as_ref().map(|w| &w.inputs);
+    for pair in kv_args {
+        let (key, val_str) = pair.split_once('=').ok_or_else(|| {
+            SkillError::Usage(format!("--input {pair:?} must be formatted as KEY=VALUE"))
+        })?;
+        let expected_ty = input_specs.and_then(|specs| specs.get(key)).map(|s| &s.ty);
+        let val = parse_cli_typed_value(val_str, expected_ty)?;
+        map.insert(key.to_string(), val);
+    }
+
+    Ok(map)
 }
 
 pub fn run_cli(cli: Cli) -> i32 {
@@ -105,6 +200,55 @@ pub fn run_cli(cli: Cli) -> i32 {
                             }
                         } else {
                             println!("Workflow:    none (Knowledge skill)");
+                        }
+                    }
+                    0
+                }
+                Err(err) => print_error(&err, Some(&path_str), json),
+            }
+        }
+        Command::Run {
+            skill_dir,
+            inputs,
+            input_file,
+            allow_read,
+            allow_write,
+            json,
+        } => {
+            let path_str = skill_dir.display().to_string();
+            let pkg = match load_skill_package(&skill_dir) {
+                Ok(p) => p,
+                Err(err) => return print_error(&err, Some(&path_str), json),
+            };
+            let parsed_inputs = match collect_cli_inputs(&pkg, input_file.as_ref(), &inputs) {
+                Ok(m) => m,
+                Err(err) => return print_error(&err, Some(&path_str), json),
+            };
+            let cwd = match std::env::current_dir() {
+                Ok(d) => d,
+                Err(e) => return print_error(&SkillError::Io(e), Some(&path_str), json),
+            };
+            let opts = RunOptions {
+                inputs: parsed_inputs,
+                policy: HostPolicy {
+                    allowed_read: allow_read,
+                    allowed_write: allow_write,
+                },
+                cwd,
+            };
+            match execute_package(&pkg, &opts) {
+                Ok(res) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&res).unwrap());
+                    } else {
+                        println!(
+                            "COMPLETED {} ({} steps, {} ms)",
+                            res.skill,
+                            res.steps.len(),
+                            res.duration_ms
+                        );
+                        for st in &res.steps {
+                            println!("  - {} [{}]: {}", st.id, st.kind, st.status);
                         }
                     }
                     0

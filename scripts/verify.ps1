@@ -54,7 +54,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Host "  Binary version: $verOut"
 
-    foreach ($ex in @('examples\hello-checksum', 'examples\image-optimizer')) {
+    foreach ($ex in @('examples\hello-checksum', 'examples\image-optimizer', 'examples\dir-inventory')) {
         $exPath = Join-Path $RepoRoot $ex
         $valJson = (& $BinPath validate $exPath --json) | Out-String
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -72,6 +72,35 @@ try {
             exit 1
         }
         Write-Host "  CLI validate & inspect OK: $ex ($($valObj.kind), $($valObj.step_count) steps)"
+    }
+
+    # Milestone 2 CLI `run` smoke tests (positive + capability-denial negative)
+    $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("skillvm_smoke_" + [System.Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $smokeDir -Force | Out-Null
+    try {
+        Set-Content -LiteralPath (Join-Path $smokeDir 'sample.txt') -Value 'smoke' -NoNewline
+        $invPath = Join-Path $RepoRoot 'examples\dir-inventory'
+        $runJson = (& $BinPath run $invPath --input "directory=$smokeDir" --allow-read $smokeDir --json) | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "CLI run smoke test failed with exit $LASTEXITCODE"
+            exit $LASTEXITCODE
+        }
+        $runObj = $runJson | ConvertFrom-Json
+        if (-not $runObj.ok -or $runObj.outputs.file_count -ne 1) {
+            Write-Error 'CLI run smoke test returned unexpected output'
+            exit 1
+        }
+        Write-Host "  CLI run OK: examples\dir-inventory (file_count=$($runObj.outputs.file_count))"
+
+        & $BinPath run $invPath --input "directory=$smokeDir" --json | Out-Null
+        if ($LASTEXITCODE -ne 5) {
+            Write-Error "Expected exit code 5 when --allow-read omitted, got $LASTEXITCODE"
+            exit 1
+        }
+        Write-Host '  CLI capability denial OK: exit code 5 without --allow-read'
+    }
+    finally {
+        Remove-Item -LiteralPath $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     Write-Host '=== [6/6] Documentation & Obsidian vault audit ===' -ForegroundColor Cyan

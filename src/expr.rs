@@ -621,3 +621,258 @@ pub fn collect_expr_step_refs(expr: &Expr, out: &mut BTreeSet<String>) {
         Expr::StepRan(_) => {}
     }
 }
+
+/// Evaluates a capability path expression before `CapabilityManager` is constructed (only literals, `path_join`, and `input.<name>`).
+pub fn eval_path_value_for_caps(
+    vs: &ValueSource,
+    inputs: &BTreeMap<String, Value>,
+) -> Result<String, SkillError> {
+    match vs {
+        ValueSource::Literal(Value::Path(s)) | ValueSource::Literal(Value::String(s)) => {
+            Ok(s.clone())
+        }
+        ValueSource::Literal(other) => Err(SkillError::TypeCheck(format!(
+            "capability path literal must be path/string, got {other:?}"
+        ))),
+        ValueSource::Ref(DataRef::Input { name }) => match inputs.get(name) {
+            Some(Value::Path(s)) | Some(Value::String(s)) => Ok(s.clone()),
+            Some(other) => Err(SkillError::TypeCheck(format!(
+                "capability input {name:?} must be path/string, got {other:?}"
+            ))),
+            None => Err(SkillError::Validation(format!(
+                "missing input {name:?} referenced by capability"
+            ))),
+        },
+        ValueSource::Ref(other) => Err(SkillError::Validation(format!(
+            "capability path cannot reference {other:?}"
+        ))),
+        ValueSource::PathJoin(segs) => {
+            let mut evaled = Vec::with_capacity(segs.len());
+            for seg in segs {
+                evaled.push(eval_path_value_for_caps(seg, inputs)?);
+            }
+            let base = &evaled[0];
+            let suffix_refs: Vec<&str> = evaled[1..].iter().map(String::as_str).collect();
+            crate::capability::join_eval_paths(base, &suffix_refs)
+        }
+    }
+}
+
+pub struct EvalEnv<'a> {
+    pub inputs: &'a BTreeMap<String, Value>,
+    pub step_outputs: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    pub executed_steps: &'a BTreeSet<String>,
+    pub loop_item: Option<&'a Value>,
+    pub loop_index: Option<i64>,
+    pub caps: &'a crate::capability::CapabilityManager,
+}
+
+fn value_as_path_str(v: &Value) -> Result<&str, SkillError> {
+    match v {
+        Value::Path(s) | Value::String(s) => Ok(s.as_str()),
+        other => Err(SkillError::TypeCheck(format!(
+            "expected path or string value, got {other:?}"
+        ))),
+    }
+}
+
+fn value_as_number(v: &Value) -> Result<f64, SkillError> {
+    match v {
+        Value::Integer(i) => Ok(*i as f64),
+        Value::Float(f) if f.is_finite() => Ok(*f),
+        other => Err(SkillError::TypeCheck(format!(
+            "expected numeric value, got {other:?}"
+        ))),
+    }
+}
+
+fn values_equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Path(x), Value::String(y)) | (Value::String(x), Value::Path(y)) => x == y,
+        (Value::Integer(i), Value::Float(f)) | (Value::Float(f), Value::Integer(i)) => {
+            (*i as f64) == *f
+        }
+        _ => a == b,
+    }
+}
+
+pub fn eval_data_ref(r: &DataRef, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
+    match r {
+        DataRef::Input { name } => env
+            .inputs
+            .get(name)
+            .cloned()
+            .ok_or_else(|| SkillError::Execution(format!("runtime missing input {name:?}"))),
+        DataRef::LoopIndex => env
+            .loop_index
+            .map(Value::Integer)
+            .ok_or_else(|| SkillError::Execution("'item_index' outside loop".into())),
+        DataRef::LoopItem { field } => {
+            let item = env
+                .loop_item
+                .ok_or_else(|| SkillError::Execution("'item' outside loop".into()))?;
+            match field {
+                None => Ok(item.clone()),
+                Some(f) => match item {
+                    Value::Object(map) => map.get(f).cloned().ok_or_else(|| {
+                        SkillError::Execution(format!("loop item missing field {f:?}"))
+                    }),
+                    other => Err(SkillError::Execution(format!(
+                        "cannot read field {f:?} on {other:?}"
+                    ))),
+                },
+            }
+        }
+        DataRef::StepOutput { step_id, field } => {
+            let outputs = env.step_outputs.get(step_id).ok_or_else(|| {
+                SkillError::Execution(format!(
+                    "step {step_id:?} output unavailable (step did not run)"
+                ))
+            })?;
+            match field {
+                None => Ok(Value::Object(outputs.clone())),
+                Some(f) => outputs.get(f).cloned().ok_or_else(|| {
+                    SkillError::Execution(format!("step {step_id:?} has no output field {f:?}"))
+                }),
+            }
+        }
+    }
+}
+
+pub fn eval_value_source(vs: &ValueSource, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
+    match vs {
+        ValueSource::Literal(v) => Ok(v.clone()),
+        ValueSource::Ref(r) => eval_data_ref(r, env),
+        ValueSource::PathJoin(segs) => {
+            let mut parts = Vec::with_capacity(segs.len());
+            for seg in segs {
+                let v = eval_value_source(seg, env)?;
+                parts.push(value_as_path_str(&v)?.to_string());
+            }
+            let suffix_refs: Vec<&str> = parts[1..].iter().map(String::as_str).collect();
+            let joined = crate::capability::join_eval_paths(&parts[0], &suffix_refs)?;
+            Ok(Value::Path(joined))
+        }
+    }
+}
+
+pub fn eval_expr(expr: &Expr, env: &EvalEnv<'_>) -> Result<Value, SkillError> {
+    match expr {
+        Expr::Value(vs) => eval_value_source(vs, env),
+        Expr::Eq(a, b) => Ok(Value::Boolean(values_equal(
+            &eval_expr(a, env)?,
+            &eval_expr(b, env)?,
+        ))),
+        Expr::Ne(a, b) => Ok(Value::Boolean(!values_equal(
+            &eval_expr(a, env)?,
+            &eval_expr(b, env)?,
+        ))),
+        Expr::Lt(a, b) => Ok(Value::Boolean(
+            value_as_number(&eval_expr(a, env)?)? < value_as_number(&eval_expr(b, env)?)?,
+        )),
+        Expr::Lte(a, b) => Ok(Value::Boolean(
+            value_as_number(&eval_expr(a, env)?)? <= value_as_number(&eval_expr(b, env)?)?,
+        )),
+        Expr::Gt(a, b) => Ok(Value::Boolean(
+            value_as_number(&eval_expr(a, env)?)? > value_as_number(&eval_expr(b, env)?)?,
+        )),
+        Expr::Gte(a, b) => Ok(Value::Boolean(
+            value_as_number(&eval_expr(a, env)?)? >= value_as_number(&eval_expr(b, env)?)?,
+        )),
+        Expr::And(items) => {
+            for item in items {
+                if !eval_bool(item, env)? {
+                    return Ok(Value::Boolean(false));
+                }
+            }
+            Ok(Value::Boolean(true))
+        }
+        Expr::Or(items) => {
+            for item in items {
+                if eval_bool(item, env)? {
+                    return Ok(Value::Boolean(true));
+                }
+            }
+            Ok(Value::Boolean(false))
+        }
+        Expr::Not(inner) => Ok(Value::Boolean(!eval_bool(inner, env)?)),
+        Expr::Len(inner) => match eval_expr(inner, env)? {
+            Value::List(v) => Ok(Value::Integer(v.len() as i64)),
+            Value::String(s) => Ok(Value::Integer(s.len() as i64)),
+            other => Err(SkillError::TypeCheck(format!(
+                "'len' requires list or string, got {other:?}"
+            ))),
+        },
+        Expr::Exists(inner) => {
+            let v = eval_expr(inner, env)?;
+            let p = value_as_path_str(&v)?;
+            Ok(Value::Boolean(env.caps.exists_read(p)?))
+        }
+        Expr::IsWithin { path, root } => {
+            let vp = eval_expr(path, env)?;
+            let vr = eval_expr(root, env)?;
+            Ok(Value::Boolean(env.caps.is_within(
+                value_as_path_str(&vp)?,
+                value_as_path_str(&vr)?,
+            )?))
+        }
+        Expr::StepRan(id) => Ok(Value::Boolean(env.executed_steps.contains(id))),
+        Expr::All { list, predicate } => {
+            let items = match eval_data_ref(list, env)? {
+                Value::List(v) => v,
+                other => {
+                    return Err(SkillError::TypeCheck(format!(
+                        "'all' requires list, got {other:?}"
+                    )));
+                }
+            };
+            for item in &items {
+                let nested = EvalEnv {
+                    inputs: env.inputs,
+                    step_outputs: env.step_outputs,
+                    executed_steps: env.executed_steps,
+                    loop_item: Some(item),
+                    loop_index: env.loop_index,
+                    caps: env.caps,
+                };
+                if !eval_bool(predicate, &nested)? {
+                    return Ok(Value::Boolean(false));
+                }
+            }
+            Ok(Value::Boolean(true))
+        }
+        Expr::Any { list, predicate } => {
+            let items = match eval_data_ref(list, env)? {
+                Value::List(v) => v,
+                other => {
+                    return Err(SkillError::TypeCheck(format!(
+                        "'any' requires list, got {other:?}"
+                    )));
+                }
+            };
+            for item in &items {
+                let nested = EvalEnv {
+                    inputs: env.inputs,
+                    step_outputs: env.step_outputs,
+                    executed_steps: env.executed_steps,
+                    loop_item: Some(item),
+                    loop_index: env.loop_index,
+                    caps: env.caps,
+                };
+                if eval_bool(predicate, &nested)? {
+                    return Ok(Value::Boolean(true));
+                }
+            }
+            Ok(Value::Boolean(false))
+        }
+    }
+}
+
+pub fn eval_bool(expr: &Expr, env: &EvalEnv<'_>) -> Result<bool, SkillError> {
+    match eval_expr(expr, env)? {
+        Value::Boolean(b) => Ok(b),
+        other => Err(SkillError::TypeCheck(format!(
+            "expected boolean result, got {other:?}"
+        ))),
+    }
+}
