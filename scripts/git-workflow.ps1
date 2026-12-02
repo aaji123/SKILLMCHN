@@ -64,10 +64,11 @@ try {
             Write-Host 'Git pre-commit safety check PASSED.' -ForegroundColor Green
         }
         'verify-push' {
-            $localSha = (git rev-parse HEAD).Trim()
+            $localSha = (git rev-parse HEAD | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $remoteLine = (git ls-remote origin "refs/heads/$branch").Trim()
+            $remoteRaw = git ls-remote origin "refs/heads/$branch"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $remoteLine = ($remoteRaw | Out-String).Trim()
             if ([string]::IsNullOrWhiteSpace($remoteLine)) {
                 Write-Error "Remote branch refs/heads/$branch not found on origin"
                 exit 1
