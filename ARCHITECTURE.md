@@ -77,9 +77,10 @@ skillmchn/
 │   ├── capability.rs        # [M2] Existing-parent cap_std::fs::Dir grants & subpath checks
 │   ├── ops/                 # [M2/M5] Runtime op implementations (fs.rs; image.rs behind `ops-image`)
 │   ├── staging.rs           # [M3] Same-volume StagingManager + WAL-before-move (create-only in 0.1.0)
-│   ├── engine.rs            # [M2-M4] Sequential loop, bounded for_each, limits, handoffs
-│   ├── state.rs             # [M4] RunState, resume.lock, canonical roots, staged SHA-256 checks
-│   └── receipt.rs           # [M3] ExecutionReceipt (skillmchn/receipt/v1) & Handoff envelopes
+│   ├── engine.rs            # [M2-M4] Durable step loop, memoization, resume, cancel, bounded for_each
+│   ├── handoff.rs           # [M4] skillmchn/handoff/v1 requests, approval schema & response validator
+│   ├── state.rs             # [M4] skillmchn/state/v1 persistence, OS resume.lock, status inspection
+│   └── receipt.rs           # [M3-M4] ExecutionReceipt (skillmchn/receipt/v1) & 3-tier provenance
 └── tests/                   # [M1+] package_validation, manifest_and_ir, security_regressions
 ```
 
@@ -379,9 +380,15 @@ Handoffs are **process-independent**: the runtime does not assume the agent hold
          |<-- exit code 0 + ExecutionReceipt JSON -----|
 ```
 
-- **State Directory:** Default `.skillmchn/runs/<run_id>/` (override via `--state-dir`), containing `state.json`, `pending_handoff.json`, `receipt.json`, and transient `resume.lock`.
-- **Staged Previews:** `HandoffRequest` includes `staged_preview_paths` mapping staged logical outputs to readable on-disk preview paths under `.skillmchn-stage/<run_id>/` so agents can visually inspect generated artifacts before committing.
-- **Resumption Safety:** `resume` acquires an exclusive `OpenOptions::create_new` `resume.lock`, verifies `state.status` (`WAITING_FOR_AGENT` or `WAITING_FOR_APPROVAL`), checks `handoff_timeout_sec`, verifies `skill_fingerprint` and every staged file's SHA-256 digest, uses the persisted canonicalized host roots (preventing CWD drift), validates the response against `output_schema`, and records the payload under `agent_claimed`. Internally, `approval` shares the exact same pause/resume state machinery as `agent` with a fixed `{ approved: boolean, comment?: string }` schema while preserving exit code `3`.
+- **State Directory:** Default `.skillmchn/runs/<run_id>/` (override via `--state-dir`), containing `state.json` (`skillmchn/state/v1`), `pending_handoff.json`, `receipt.json`, and OS-enforced `resume.lock` (`std::fs::File::try_lock()`).
+- **Authoritative vs Reconstructed State:** `state.json` is authoritative for `skill_dir`, `skill_fingerprint`, `inputs_sha256`, `config_fingerprint`, canonical roots, step cursor/records, and `staged_files` digests; `commit_wal.json` is authoritative for live destination file placement during `Committing` reconciliation (`recover_single_run_transaction`); `StagingManager::restore_from_state` reconstructs live staged handles only after re-hashing every `.part` file on disk.
+- **Memoization & Crash Windows:**
+  1. Completed read-only ops with unchanged `(op, eval_inputs)` hashes hit memoized outputs cleanly (`memo_hit: true`); changed inputs invalidate and re-evaluate read-only ops.
+  2. Completed side-effecting ops (`fs.write_text`, and in M5 `image.optimize`) never re-run if inputs match (reused from staging) and refuse blind replay (`StateError`, exit `4`) if inputs changed.
+  3. Side-effecting steps marked `InProgress` check `has_unrecorded_staged_files`: crashing before creating a `.part` file allows safe retry; crashing after staging a `.part` file before updating `state.json` refuses blind replay (`exit 4`) until cancelled cleanly.
+  4. Crashing after WAL `Committed` before `state.json` updates is reconciled to `Completed` on `resume` via `recover_single_run_transaction` + live destination digest checks, without re-executing steps.
+- **Execution Ownership (`resume.lock`) & Run-Scoped Recovery:** `RunLockGuard` opens `resume.lock` without truncation and acquires an exclusive OS kernel lock (`File::try_lock()`). Active contenders receive `LockContention` (`exit 1`); locks from abruptly killed processes are released automatically by the OS kernel and safely overwritten upon next acquisition without relying on PID reuse checks. Recovery triggered by `resume` or `cancel` uses `recover_single_run_transaction(grant_dir, run_id)` so one run never cleans up another concurrent run's `.skillmchn-stage/<other_id>/`.
+- **Staged Previews & Cancellation:** `HandoffRequest` and `ApprovalRequest` include `staged_preview_paths`. `resume` rejects terminal runs, tampered skills/roots/staged files, expired `handoff_timeout_sec`, missing responses on `approval`, or invalid `output_schema` payloads (`exit 4`) without mutating paused state. `cancel` acquires `resume.lock`, runs `recover_single_run_transaction` across write grants, refuses false cancellation if WAL commit already succeeded (`exit 4`) or rollback failed (`CommitFailed`, exit `1`), and otherwise transitions cleanly to `Cancelled` (`exit 6`).
 
 ---
 
@@ -392,9 +399,9 @@ All runtime errors use a structured `thiserror` enum (`SkillError`) mapped deter
 | `SkillError` Variant | Description | Exit Code |
 |---|---|---|
 | *(None — Completed)* | Workflow & postconditions succeeded, commit succeeded | `0` |
-| `Execution`, `ContractFailed`, `LimitExceeded`, `CommitRolledBack`, `CommitFailed`, `ApprovalRejected` | Runtime op failure, assertion/contract failure, timeout/limit, or commit rollback / failure | `1` |
+| `Execution`, `ContractFailed`, `LimitExceeded`, `CommitRolledBack`, `CommitFailed`, `LockContention`, `ApprovalRejected` | Runtime op failure, assertion/contract failure, timeout/limit, commit rollback/failure, lock contention, or approval rejection | `1` |
 | `PausedForAgent` | Workflow paused at `agent` step; `HandoffRequest` written to stdout | `2` |
 | `PausedForApproval` | Workflow paused at `approval` step; `ApprovalRequest` written to stdout | `3` |
-| `PackageLoad`, `ManifestParse`, `TypeCheck`, `Validation`, `Usage`, `FingerprintMismatch` | Invalid `SKILL.md` / `skillmchn.yaml`, bad inputs/response schema, CLI usage, or modified skill on resume | `4` |
+| `PackageLoad`, `ManifestParse`, `TypeCheck`, `Validation`, `Usage`, `FingerprintMismatch`, `StateError` | Invalid `SKILL.md` / `skillmchn.yaml`, bad inputs/response schema, CLI usage, modified skill/staged artifacts, or invalid run state | `4` |
 | `CapabilityDenied` | Missing host `--allow-read`/`--allow-write`/`--allow-overwrite` grant or path/symlink outside root | `5` |
 | `Cancelled` | Run cancelled via `skillmchn cancel <run_id>` | `6` |

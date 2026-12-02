@@ -15,11 +15,12 @@ status: implemented-m3
 4. **WAL-First Create-Only Commit & Explicit Recovery:**
    - Destination non-existence is checked before staging, and live placement uses `OpenOptions::create_new(true)` (POSIX `O_CREAT | O_EXCL` / Windows `CREATE_NEW`) to eliminate TOCTOU destination races without global directory locks.
    - `commit_wal.json` (`skillmchn/wal/v1`) is durably written and `sync_all()`ed **before** any destination file is placed, updating entry states (`pending` -> `placed` -> `removed`).
-   - Windows removal and WAL rename operations use bounded retry/backoff (~5 attempts) to tolerate transient sharing locks. If rollback fails (e.g., an external Windows `share_mode(1)` lock), `commit_wal.json` (`rollback_failed`) and staged files stay intact on disk until `recover_incomplete_transactions` cleans them up idempotently.
+   - Windows removal and WAL rename operations use bounded retry/backoff (~5 attempts) to tolerate transient sharing locks. If rollback fails (e.g., an external Windows `share_mode(1)` lock), `commit_wal.json` (`rollback_failed`) and staged files stay intact on disk until `recover_incomplete_transactions` or run-scoped `recover_single_run_transaction` cleans `<run_id>` idempotently once unlocked without touching other active runs.
 
 ## Related
 - [[ADR-003 Defer overwrite-true to 0.2]]
 - [[ADR-006 Direction A & Create-Only WAL Commits]]
 - [[Module Reference (Milestone 3)]]
+- [[Module Reference (Milestone 4)]]
 - [[Known Limitations & Impossible Boundaries]]
 - [[Pre-Implementation Experiments]]

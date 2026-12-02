@@ -6,7 +6,7 @@ status: revised
 
 # System Architecture
 
-> **Implementation Status:** Milestones 1–3 (`error`, `path_norm`, `package`, `manifest`, `types`, `expr`, `ops_schema`, `ir`, `cli`, `capability`, `ops/fs`, `staging`, `receipt`, `engine`) are implemented in `0.1.0`. Durable hybrid handoffs (`state.rs`, `agent`/`approval`) and image ops (`ops/image`) remain scheduled for Milestones 4–5.
+> **Implementation Status:** Milestones 1–4 (`error`, `path_norm`, `package`, `manifest`, `types`, `expr`, `ops_schema`, `ir`, `cli`, `capability`, `ops/fs`, `staging`, `receipt`, `handoff`, `state`, `engine`) are implemented in `0.1.0`. Image operations (`ops/image`) and benchmarks remain scheduled for Milestone 5.
 
 SKILLMCHN is structured as a **single zero-daemon Cargo crate (`skillmchn`)** in `0.1.0` (see [[ADR-002 Single Crate & Dependencies]]).
 
@@ -16,12 +16,13 @@ SKILLMCHN is structured as a **single zero-daemon Cargo crate (`skillmchn`)** in
 2. **Manifest Parser (`manifest.rs`) [M1]:** Parses `skillmchn.yaml` using `serde-saphyr` (`default-features = false`, `!include` disabled at compile time, `DuplicateKeyPolicy::Error`, 1 MiB cap, strict `Budget`).
 3. **Type Checker, Expression Parser & IR Lowering (`types.rs`, `expr.rs`, `ops_schema.rs`, `ir.rs`) [M1]:** Rejects `${...}`, enforces strict single-key `{ ref }`/`{ path_join }`/`{ literal }`, validates built-in op signatures, checks `when`-skip flow safety via `step_ran`, and lowers into `WorkflowIr`.
 4. **Capability Manager (`capability.rs`) [M2]:** Intersects manifest requests with existing-parent host grants (`--allow-read`, `--allow-write`) opened as `cap_std::fs::Dir` handles, guarded by [[Security Model & Threat Analysis|path normalization]].
-5. **Staging & Commit Manager (`staging.rs`) [M3]:** Writes to same-volume `.skillmchn-stage/<run_id>/` via `cap_std::fs::Dir`, evaluates postconditions with read-your-own-writes, writes `commit_wal.json` before placing files via `OpenOptions::create_new(true)` (`overwrite: false` in `0.1.0`), and exposes `recover_incomplete_transactions`. See [[Filesystem Staging & Rollback]].
-6. **Workflow Engine, Ops, State & Receipts (`ops/fs.rs`, `engine.rs`, `receipt.rs` [M2–M3]; `state.rs` [M4]):** Runs sequential `op`/`assert` steps, bounded `for_each`, limits, and emits three-tier `skillmchn/receipt/v1` receipts in M2–M3; M4 adds `resume.lock` handoffs.
+5. **Staging & Commit Manager (`staging.rs`) [M3–M4]:** Writes to same-volume `.skillmchn-stage/<run_id>/` via `cap_std::fs::Dir`, evaluates postconditions with read-your-own-writes, writes `commit_wal.json` before placing files via `OpenOptions::create_new(true)` (`overwrite: false` in `0.1.0`), verifies staged SHA-256 digests on resume, and isolates recovery to `<run_id>` (`recover_single_run_transaction`). See [[Filesystem Staging & Rollback]].
+6. **Workflow Engine, Handoffs, State & Receipts (`ops/fs.rs`, `engine.rs`, `receipt.rs`, `handoff.rs`, `state.rs`) [M2–M4]:** Runs durable memoized steps, bounded `for_each`, limits, OS-locked `resume.lock`, `agent`/`approval` handoffs, `status`/`cancel`, and three-tier `skillmchn/receipt/v1` receipts.
 
 ## Related
 - [[Module Reference (Milestone 1)]]
 - [[Module Reference (Milestone 2)]]
 - [[Module Reference (Milestone 3)]]
+- [[Module Reference (Milestone 4)]]
 - [[Execution Model & State Machine]]
 - Canonical reference: `../ARCHITECTURE.md`

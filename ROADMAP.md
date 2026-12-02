@@ -67,16 +67,17 @@
 
 **Verified Tests (`tests/m3_staging_wal_receipts.rs`):** End-to-end `hello-checksum` + CLI `--json` receipt, read-your-own-writes + `.skillmchn*` glob exclusion, create-only collision & duplicate write rollback, write capability/path attacks & `max_output_bytes`, postcondition rollback, `Barrier` concurrent destination race, and `CommitHooks` fault injection + Windows `share_mode(1)` lock recovery + malformed WAL safety.
 
-### Milestone 4 — Resumable Hybrid Handoffs (`agent` & `approval`)
-**Deliverables:** `state.rs`, `agent` & `approval` step execution, `resume`, `status`, `cancel` CLI commands.
+### Milestone 4 — Resumable Hybrid Handoffs (`agent` & `approval`), Durable State & WAL Reconciliation *(Completed & Verified)*
+**Deliverables:** `src/state.rs`, `src/handoff.rs`, durable `src/engine.rs` memoization/resume/cancel, run-scoped `src/staging.rs` recovery, `resume`/`status`/`cancel` CLI commands, `tests/m4_durable_resume_handoffs.rs`.
 
 **Acceptance Criteria:**
-- Hitting `agent` persists `state.json` (canonical roots + staged SHA-256 digests) + staging dir, emits `HandoffRequest` (`skillmchn/handoff/v1` with `staged_preview_paths`), and exits `2`.
-- Hitting `approval` uses the same pause/resume state machinery with fixed `{ approved, comment }` schema, emits `ApprovalRequest`, and exits `3`.
-- `skillmchn resume` acquires `resume.lock`, checks `state.status` & `handoff_timeout_sec`, verifies `skill_fingerprint` and staged digests (exit `4` if tampered), validates response JSON against `output_schema` (exit `4` without corrupting paused state on invalid input), records response under `agent_claimed`, and completes/commits.
-- `skillmchn cancel` cleans up staging and transitions to `CANCELLED` (exit `6`).
+- Persists versioned atomic `skillmchn/state/v1` snapshots (`state.json`) binding canonical roots, `skill_fingerprint`, `inputs_sha256`, `config_fingerprint`, per-step memoization records, and staged SHA-256 digests.
+- Acquires exclusive OS kernel `resume.lock` (`std::fs::File::try_lock()` without pre-truncation), rejecting active contenders (`LockContention`, `exit 1`) and automatically recovering dead-process locks without PID-reuse hazards.
+- Hitting `agent` / `approval` persists `pending_handoff.json` + staging dir, emits `HandoffRequest` (`exit 2`) or `ApprovalRequest` (`exit 3`, with `{ approved, comment }` schema) including `staged_preview_paths`.
+- `skillmchn resume` validates `skill_fingerprint`, `config_fingerprint`, canonical roots, staged SHA-256 digests, `handoff_timeout_sec`, and `output_schema` (`exit 4` on error without mutating paused state), handles crash windows cleanly (reconciling `Committing` WAL states via run-scoped `recover_single_run_transaction`), rolls back on `approved: false` (`exit 1`), and emits `skillmchn/receipt/v1` (`memo_hit`, `response_schema_validation`, `agent_claimed`).
+- `skillmchn status` inspects state read-only (`exit 0`, zero lock/state writes); `skillmchn cancel` runs run-scoped recovery cleanly and transitions to `Cancelled` (`exit 6`), refusing cancellation if already committed (`exit 4`) or if rollback fails (`CommitFailed`, `exit 1`).
 
-**Required Tests:** End-to-end pause -> invalid response rejected -> valid resume -> commit test; tampered-skill-on-resume rejection; `approval: false` rollback; `cancel` cleanup.
+**Verified Tests (`tests/m4_durable_resume_handoffs.rs`):** State validation/tamper/fingerprint/root checks, memoization + Crash Windows #1/#3/#5/#6 + input-change invalidation, thread contention & real OS `child.kill()` subprocess lock release, active run stage isolation, WAL reconciliation + Windows `share_mode(1)` lock recovery, and full CLI `run`/`status`/`resume`/`cancel` exit codes & JSON payloads.
 
 ### Milestone 5 — `image-optimizer` Demo, 3-Way Benchmark & Documentation
 **Deliverables:** `ops/image.rs` (`image.inspect`, `image.optimize` with `base_dir`, `image.validate` behind feature `ops-image` using pure-Rust `image` with `png`/`jpeg`/`webp` codecs only), `benchmarks/` harness, integration guides (Claude Code, Codex, Cursor).

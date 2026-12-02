@@ -194,7 +194,7 @@ skillmchn inspect  <skill_dir> [--json]
 skillmchn run      <skill_dir> [--input key=val]... [--input-file path.json]
                  [--allow-read dir]... [--allow-write dir]...
                  [--state-dir dir] [--json]
-skillmchn resume   <run_id> --response <file|-> [--state-dir dir] [--json]
+skillmchn resume   <run_id> [--response <file|->] [--state-dir dir] [--json]
 skillmchn status   <run_id> [--state-dir dir] [--json]
 skillmchn cancel   <run_id> [--state-dir dir] [--json]
 ```
@@ -310,10 +310,11 @@ Receipts strictly separate **`runtime_observed`** facts, **`operation_reported`*
       "capability_sandbox": "enforced",
       "create_only_writes": "enforced",
       "preconditions": "validated",
-      "postconditions": "validated"
+      "postconditions": "validated",
+      "response_schema_validation": "validated"
     },
     "steps": [
-      { "id": "discover", "kind": "op", "status": "success", "duration_ms": 3 },
+      { "id": "discover", "kind": "op", "status": "success", "duration_ms": 3, "memo_hit": true },
       { "id": "assert_found", "kind": "assert", "status": "success", "duration_ms": 1 },
       { "id": "inspect_originals", "kind": "op", "items": 2, "status": "success", "duration_ms": 8 },
       { "id": "optimize", "kind": "op", "items": 2, "status": "success", "duration_ms": 145 },
@@ -353,7 +354,13 @@ Receipts strictly separate **`runtime_observed`** facts, **`operation_reported`*
 }
 ```
 
-When a postcondition, limit, operation, or commit fails (`exit 1`), `status` is `"failed"`, `"rolled_back"`, or `"commit_failed"`, `runtime_observed.error` records `{ kind, exit_code, message }`, and `runtime_observed.staging.wal_retained` indicates whether `commit_wal.json` was preserved on disk for recovery.
+When a postcondition, limit, operation, or commit fails (`exit 1`), `status` is `"failed"`, `"rolled_back"`, or `"commit_failed"`, `runtime_observed.error` records `{ kind, exit_code, message }`, and `runtime_observed.staging.wal_retained` indicates whether `commit_wal.json` was preserved on disk for recovery. Cancelled runs emit `status: "cancelled"` on `exit 6`.
+
+### 6.1 Persistent Execution State (`skillmchn/state/v1`) & Status (`skillmchn/status/v1`)
+
+- **Run State Directory (`<state_dir>/runs/<run_id>/`, default `./.skillmchn/runs/<run_id>/`):** Contains `state.json` (`skillmchn/state/v1`), transient OS-locked `resume.lock` (`skillmchn/lock/v1`), optional `pending_handoff.json`, and terminal `receipt.json`.
+- **Authoritative State & Validation:** `state.json` persists atomic temp-write + `sync_all()` + rename snapshots recording `run_id`, canonicalized `skill_dir`, `canonical_cwd`, `allowed_read_roots`, `allowed_write_roots`, `skill_fingerprint`, `inputs_sha256`, `config_fingerprint`, `status`, `next_step_index`, per-step records (`id`, `status`, `input_sha256`, `outputs`, `side_effecting`), `staged_files` (with per-file byte lengths and SHA-256 digests), `pending_handoff`, and `agent_handoffs`. On `resume`, runtime rejects unsupported versions (`exit 4`), input hash tampering, workflow/root drift, or staged file SHA-256 mismatch (`exit 4`), and reconciles interrupted `Committing` states with `commit_wal.json` safely before declaring completion or rollback.
+- **Read-Only Status (`skillmchn status <run_id> --json`):** Emits `skillmchn/status/v1` summarizing lifecycle state, completed/skipped/failed steps, pending handoff, passive `resume.lock` presence, and embedded `receipt` if terminal—strictly without creating locks or modifying state.
 
 ---
 
